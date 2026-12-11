@@ -111,3 +111,13 @@ export const renderParams = {
   airPoseRate: 9, // 1/s, rapidez del cambio de pose
   noHanderArmAngle: 95, // grados que levanta los brazos en el no-hander (↓)
 };
+
+/** Carrera: salida, reaparición y tecla R. */
+export const raceParams = {
+  startSpeed: 4, // m/s con los que sale la bici de la línea de salida (W o Espacio, o mantener R)
+  respawnSpeed: 8, // m/s con los que sale rodando al reaparecer en un checkpoint (caída, fuera de pista o R)
+  crashRespawnDelay: 0.25, // s que se ve la caída antes de reaparecer
+  resetHoldTime: 0.5, // s que hay que mantener R para reiniciar la carrera entera
+};
+
+export type RaceParams = typeof raceParams;

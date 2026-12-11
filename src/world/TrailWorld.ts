@@ -13,6 +13,8 @@ const DARK_GRASS = new THREE.Color(0x4f7a35);
 const CHUNK = 64;
 /** m al centro de un chunk a partir de los que no se dibuja (la niebla acaba a 170 m). */
 const VIEW_DISTANCE = 215;
+/** m del camino donde espera la bici en la línea de salida (el arco está en 1,5 m). */
+export const START_S = 3;
 
 /**
  * Un trail listo para jugar: camino, suelo en rejilla, malla por chunks, árboles, vallas, carteles,
@@ -73,9 +75,9 @@ export class TrailWorld {
     this.group.add(this.terrain, this.trees);
   }
 
-  /** Salida: 3 m después del principio, mirando hacia donde va el camino. */
+  /** Salida: START_S m después del principio, mirando hacia donde va el camino. */
   get start(): { x: number; z: number; yaw: number } {
-    const p = this.trail.pose(3);
+    const p = this.trail.pose(START_S);
     return { x: p.x, z: p.z, yaw: p.yaw };
   }
 

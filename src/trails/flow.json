@@ -6,7 +6,8 @@
     "start": [0, 0, 0],
     "heading": 0,
     "segments": [
-      { "len": 35, "grade": 0.13 },
+      { "len": 20, "grade": 0.22 },
+      { "len": 15, "grade": 0.13 },
       { "turn": 45, "radius": 38, "grade": 0.1, "berm": 22 },
       { "len": 10, "grade": 0.1 },
       { "turn": -50, "radius": 34, "grade": 0.1, "berm": 24 },

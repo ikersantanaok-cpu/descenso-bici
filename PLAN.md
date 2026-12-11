@@ -232,7 +232,7 @@ Recorrido (lo que hay en `flow.json`; las velocidades de diseño salen de v² = 
 
 | Tramo (m) | Qué hay | Qué enseña |
 |---|---|---|
-| 0 a 35 | Arco de salida y recta al 13 % | Acelerar y soltar la bici |
+| 0 a 35 | Arco de salida, drop-in de 20 m al 22 % y recta al 13 % | Acelerar y soltar la bici |
 | 35 a 135 | Dos bermas suaves y largas: izquierda 45° (R 38 m, 22°) y derecha 50° (R 34 m, 24°), arcos de 30 m | Inclinar y mantener velocidad en curva |
 | 135 a 216 | S de dos bermas marcadas en sentidos contrarios (75°, R 22 m, 35°), la segunda sale directa a los rollers | Encadenar bermas |
 | 216 a 278 | Tres rollers de 0,8 × 16 m en un tramo al 3 % | Pump con Shift |
@@ -420,12 +420,13 @@ Publicación:
 - H0, H1, H2 y H3: hechos (H2 y H3 validados por Iker).
 - H4 en curso, en 3 piezas con un commit cada una, en la rama `h4-flow`:
   - Pieza 1, bermas que sujetan (física): hecha y probada por Iker ("las bermas se sienten bien").
-  - Pieza 2, trail Flow (geometría y obstáculos): hecha, pendiente de que Iker la pruebe. 834 m hasta la meta, 9 bermas variadas (suaves de 20-25°, marcadas de 35-42°, una S y una de 180°), rollers, 5 tables y un double; dos bermas acaban directas en un salto o en los rollers. Vallas, carteles, arco de salida y de meta. Se carga por defecto; `?pista=h3` y `?pista=pruebas` siguen disponibles.
-  - Pieza 3, la carrera (cronómetro, checkpoints, fuera de límites, meta, R): sin empezar.
+  - Pieza 2, trail Flow (geometría y obstáculos): hecha. 834 m hasta la meta, 9 bermas variadas (suaves de 20-25°, marcadas de 35-42°, una S y una de 180°), rollers, 5 tables y un double; dos bermas acaban directas en un salto o en los rollers. Vallas, carteles, arco de salida y de meta. Se carga por defecto; `?pista=h3` y `?pista=pruebas` siguen disponibles.
+  - Pieza 3, la carrera: hecha, pendiente de que Iker la pruebe. Espera en la salida hasta W o Espacio, cronómetro, checkpoints por progreso, fuera de límites, meta con medalla y pantalla de resultado, R y mantener R, reaparición rodando a `respawnSpeed` y drop-in de salida. Parámetros en F1, grupo Carrera.
+- Después del H4: 3 piezas de pulido visual (4 luz y color, 5 sensación de velocidad, 6 relieve del entorno), cuando Iker diga "sigue".
 - H6: solo los trucos básicos adelantados (whip, tabletop, no-hander, con choque si aterrizas con whip o tabletop pulsado).
 - H5 y H7 a H11: sin empezar.
 
-Siguiente paso: que Iker baje el Flow entero (bermas, S, rollers con pump, saltos, double, berma de 180°), mire el tiempo de carga y pruebe el editor de saltos de F1 con esta pista. Con su visto bueno, pieza 3 (la carrera). Hasta entonces, una caída vuelve a la salida.
+Siguiente paso: que Iker haga una carrera completa del Flow (salida con W o Espacio, caerse y reaparecer, salirse de pista, R y mantener R, meta y repetir) y ajuste `respawnSpeed` y `startSpeed` en F1. Con su "sigue", piezas 4, 5 y 6.
 
 ## Hitos como checklist
 
@@ -448,7 +449,7 @@ Listo cuando: la bici baja una rampa y reacciona a A, D y S. Cumplido, y además
 ### H2. Manejo y cámara (el hito clave) ✅ hecho
 - [x] Giro suavizado, freno, pump con Shift y salto al pulsar con coyote time (y buffer de 0,1 s)
 - [x] Alineación del modelo con la normal del suelo, suavizada
-- [x] Control en el aire y aterrizaje en 3 zonas: limpio, sucio y caída (caída = vuelta a la salida hasta que haya checkpoints en el H4)
+- [x] Control en el aire y aterrizaje en 3 zonas: limpio, sucio y caída (caída = vuelta al último checkpoint desde el H4)
 - [x] Cámara de seguimiento con FOV dinámico (70° → 90°) y sacudida al aterrizar fuerte
 - [x] Panel de depuración (F1) con los parámetros de física, cámara y render editables en vivo
 - [x] Los rollers de Flow se pueden rodar sin despegar a velocidad normal
@@ -490,12 +491,14 @@ Pendiente para el H4 (visto en el validador del H3):
 
 Listo cuando: un JSON de prueba genera un trail jugable de principio a fin.
 
-### H4. Trail 1 completo — en curso (piezas 1 y 2 de 3 hechas)
+### H4. Trail 1 completo — hecho, pendiente de que Iker lo pruebe (piezas 1, 2 y 3)
 - [x] Pieza 1: bermas que sujetan (física, panel F1 y validador)
 - [x] Pieza 2: tramos del trail Flow construidos (`src/trails/flow.json`, camino por tramos)
 - [x] Árboles, vallas, carteles, salida y meta con InstancedMesh
-- [ ] Cronómetro, checkpoints por progreso, fuera de límites y meta
-- [ ] Reinicio con R
+- [x] Pieza 3: cronómetro, checkpoints por progreso, fuera de límites y meta con medalla (`src/game/Race.ts`)
+- [x] Reinicio con R (pulsar: último checkpoint; mantener 0,5 s: carrera entera), reaparición rodando
+
+Decisión sobre la carrera (H4, pieza 3): la bici espera parada en la línea de salida (sin física) hasta W o Espacio, y entonces sale a `startSpeed` (4 m/s) y arranca el cronómetro; no es pedaleo, es el empujón de salida, y W sigue sin acelerar en carrera. No hay cuenta atrás de 3 s todavía (llega con los menús). Al reaparecer (caída a los `crashRespawnDelay` 0,25 s, fuera de pista al instante o R) la bici sale ya rodando a `respawnSpeed` (8 m/s), orientada con el camino, en el último checkpoint o en la salida si no has pasado ninguno, con el cronómetro corriendo; las teclas que mantienes siguen contando. Mantener R `resetHoldTime` (0,5 s) reinicia la carrera y sale ya desde la línea. El tiempo de checkpoints y meta se interpola dentro del paso de física. Tras la meta la bici frena sola y sale la pantalla de resultado (tiempo, medalla y tiempos objetivo; Enter, R o el botón repiten). Probar un salto desde el editor F1 pasa a modo práctica (sin cronómetro) hasta mantener R. Para que cueste menos arrancar, los primeros 20 m del Flow bajan al 22 % (drop-in): de 4 m/s a 30 km/h en ~2,4 s, en vez de 4,5 s; el resto del perfil no cambia.
 
 Decisión sobre las bermas (H4, pieza 1): el peralte suma al rumbo ω = grip · g · tan(θ) / v hacia el lado bajo, con θ la inclinación del suelo hacia el lado de la bici menos `bermMinBank` (2°, para que baches y bordes no tuerzan) y v como mínimo `bermMinSpeed` (5 m/s; por debajo se apaga en proporción a la velocidad). Es el giro de una curva peraltada ideal, así que con grip 1 y a la velocidad de diseño (v² = g·R·tan θ) la berma lleva la bici sola. No cambia la velocidad: una berma solo frena si te subes por la pared exterior. Fuera del camino también actúa en las laderas (empuja hacia abajo, que suele ser hacia el camino). En el aire la bici sale inclinada como el suelo del despegue y pasa a la del punto de aterrizaje (`airRollAutoLevel`, 4/s), igual que el cabeceo; el modelo se ve inclinado. El aterrizaje mide cabeceo y lateral contra la normal local (orientación del suelo en el rumbo de la bici menos la del cuerpo). En el validador, con la dirección al 50 % y entrando a 1,5× el diseño, las bermas del trail de prueba se salen por el exterior con grip 0 y pasan con grip 1 (aguantan hasta ~14 m/s); también se exige salir al menos al 95 % de la velocidad de rodar recto con la misma bajada.
 
