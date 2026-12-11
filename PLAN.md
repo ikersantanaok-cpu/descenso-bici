@@ -418,15 +418,15 @@ Publicación:
 ## Estado actual y siguiente paso
 
 - H0, H1, H2 y H3: hechos (H2 y H3 validados por Iker).
-- H4: hecho y validado por Iker, fusionado en `main`. Trail 1 Flow, dificultad fácil; tiempos de medalla 70 / 78 / 88 s, aún provisionales. Se hizo en 3 piezas:
-  - Pieza 1, bermas que sujetan (física): hecha y probada por Iker ("las bermas se sienten bien").
-  - Pieza 2, trail Flow (geometría y obstáculos): hecha. 834 m hasta la meta, 9 bermas variadas (suaves de 20-25°, marcadas de 35-42°, una S y una de 180°), rollers, 5 tables y un double; dos bermas acaban directas en un salto o en los rollers. Vallas, carteles, arco de salida y de meta. Se carga por defecto; `?pista=h3` y `?pista=pruebas` siguen disponibles.
-  - Pieza 3, la carrera: hecha y probada por Iker. Espera en la salida hasta W o Espacio, cronómetro, checkpoints por progreso, fuera de límites, meta con medalla y pantalla de resultado, R y mantener R, reaparición rodando a `respawnSpeed` y drop-in de salida. Parámetros en F1, grupo Carrera.
-- Pulido visual en la rama `pulido-visual`: 3 piezas (4 luz y color, 5 sensación de velocidad, 6 relieve del entorno). Piezas 4, 5 y 6 hechas, pendientes de que Iker las pruebe.
+- H4: hecho y validado por Iker, fusionado en `main`. Trail 1 Flow, dificultad fácil; tiempos de medalla 70 / 78 / 88 s, aún provisionales.
+- Pulido visual (piezas 4, 5 y 6: luz y color, sensación de velocidad, relieve): hecho, fusionado en `main` y publicado. Al fusionarlo el despliegue falló en `npm test` porque el runner de GitHub es más lento al generar el Flow con relieve: se subió el tiempo máximo de los tests (30 s) y el test de "rejilla en menos de 3 s" admite 15 s cuando corre en CI.
 - H6: solo los trucos básicos adelantados (whip, tabletop, no-hander, con choque si aterrizas con whip o tabletop pulsado).
-- H5 y H7 a H11: sin empezar.
+- H5 (fantasma y récords): en curso en la rama `h5-fantasma`, en 2 piezas.
+  - Pieza A, fantasma y récords (lógica, sin Three.js): hecha. `src/game/Ghost.ts` (grabación a 20 Hz, interpolación, teletransportes, formato compacto) y `src/save/Storage.ts` (récords por trail en localStorage, con hash de la pista y errores controlados), con tests.
+  - Pieza B, integración y pantalla: pendiente.
+- H7 a H11: sin empezar.
 
-Siguiente paso: que Iker pruebe el pulido visual en la rama `pulido-visual` (luz y sombras, colores del terreno, FOV, vibración y golpe de cámara, polvo y viento, relieve) y ajuste en F1 los grupos Luz, Color del terreno, Cámara, Velocidad y Relieve. Con su visto bueno, fusionar en `main` y seguir con el H5.
+Siguiente paso: pieza B del H5 (dibujar el fantasma, diferencia en checkpoints, pantalla de resultados con récords, panel F1).
 
 ## Hitos como checklist
 
@@ -519,12 +519,16 @@ Decisión sobre la sensación de velocidad (pieza 5): todo crece con la velocida
 
 Decisión sobre el relieve (pieza 6): todo va en el terreno natural de `TrailGround.ts` (`reliefParams`, F1 grupo Relieve, que regenera el suelo al soltar un slider, ~2-3 s). Empieza donde acaba la transición del camino (6 m más allá del borde), así que el camino, los obstáculos y las bermas no cambian: un test compara la altura en todo el ancho del camino con y sin relieve (diferencia 0). Hay cuatro capas. Talud y desmonte: a los lados del camino un lado sube y el otro baja hasta `cutAmp` (3 m), y el lado alto cambia cada `cutScale` (~140 m); se apaga a ~10 m de la transición, porque entre los dos tramos de la horquilla dos desmontes juntos hacían la ladera más empinada de lo que deja el validador. Paredes de tierra o roca de `wallHeight` (2 m, ~37° como mucho) por fuera de las bermas de `wallMinBerm` (35°) o más, empezando a 7,75 m del eje, casi donde acaba el fuera de pista (8 m). Colinas de `hillAmp` (±6 m) desde 6 m de la transición. Crestas de hasta `ridgeHeight` (22 m) en los bordes del mapa, que son el cambio de nivel que se ve a lo lejos y tapan el final del terreno. Las caras empinadas salen en piedra (color de la pieza 4). Mismos chunks y draw calls; solo cuesta al generar (2,2 s en vez de 2,0 s). `relief` 0 lo apaga todo. El validador pasa igual: solo cambia el peor escalón entre vecinos, en ladera natural de la horquilla a 23 m del camino (0,251 m en vez de 0,248 m, límite 0,3 m).
 
-### H5. Fantasma y récords
-- [ ] Grabación y reproducción del fantasma, con interpolación y teletransportes marcados
-- [ ] Guardado en localStorage
+### H5. Fantasma y récords (en curso, rama `h5-fantasma`)
+- [x] Grabación y reproducción del fantasma, con interpolación y teletransportes marcados (pieza A)
+- [x] Guardado en localStorage (pieza A)
 - [ ] Pantalla de resultados con medallas
 
 Listo cuando: compites contra tu run anterior y la diferencia en checkpoints se ve en pantalla.
+
+Decisión sobre el fantasma (H5, pieza A): `src/game/Ghost.ts`. Se graba la pose de la bici (posición y la rotación del modelo sacada de su "adelante" y su "arriba", sin la inclinación visual ni los trucos) en cada paso de física, y se guardan muestras a tiempos fijos del cronómetro (0, 0,05, 0,10 s…) interpoladas entre los dos pasos que las rodean. Al reproducir, lerp de posición y slerp de rotación (error < 2 cm frente a la trayectoria real a 12 m/s). Cada reaparición marca su muestra como teletransporte: entre la anterior y esa no se interpola (el fantasma espera y salta) y se da el tiempo desde el salto para el parpadeo. Reiniciar la run (mantener R) empieza otra grabación sin tocar la guardada; el modo práctica no graba. Formato guardado: posiciones en cm como diferencias Int16 entre muestras (con anclas absolutas en la salida, en cada teletransporte y si una diferencia no cabe) y el cuaternión en Int16; 14 bytes por muestra en base64. Una run de 110 s son 2.201 muestras y ~40 K caracteres (~80 KB contados en UTF-16).
+
+Decisión sobre los récords (H5, pieza A): `src/save/Storage.ts`, una clave por trail (`descenso.records.<nombre>`) con mejor tiempo, sus tiempos de checkpoint, su fantasma y, aparte, la mejor puntuación de trucos (solo el número; 0 puntos nunca es récord). Se guarda la versión del formato y un hash (FNV-1a) del JSON del trail: si no coincide al cargar, se descartan récord y fantasma y se avisa. localStorage bloqueado: los récords duran la sesión y se avisa. Lleno: se guarda sin fantasma y se avisa; si ni así cabe, dura la sesión. Datos dañados: se descartan con aviso. Nada de esto lanza excepciones al juego.
 
 ### H6. Tricks y puntos — trucos básicos (whip, tabletop, no-hander) adelantados; faltan 360, puntuación final e integración con récords
 
