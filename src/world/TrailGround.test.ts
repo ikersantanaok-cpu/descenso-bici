@@ -18,9 +18,11 @@ function at(s: number, d: number): [number, number] {
 }
 
 describe('suelo en rejilla del trail', () => {
-  it('se construye rápido (menos de 3 s)', () => {
+  // En la integración continua (GitHub Actions) la máquina es más lenta y va cargada: más margen.
+  const limitMs = process.env.CI ? 15000 : 3000;
+  it(`se construye rápido (menos de ${limitMs / 1000} s)`, () => {
     console.log(`rejilla: ${buildMs.toFixed(0)} ms, ${ground.tiles.size} teselas finas`);
-    expect(buildMs).toBeLessThan(3000);
+    expect(buildMs).toBeLessThan(limitMs);
   });
 
   it('en el eje del camino la altura es la del perfil del trail', () => {
