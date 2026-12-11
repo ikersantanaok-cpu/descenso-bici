@@ -25,6 +25,29 @@ const RANGES: Record<string, [number, number, number]> = {
   respawnSpeed: [0, 15, 0.5],
   crashRespawnDelay: [0, 1, 0.05],
   resetHoldTime: [0.2, 2, 0.05],
+  sunIntensity: [0, 6, 0.1],
+  sunElevation: [5, 90, 1],
+  sunAzimuth: [0, 360, 5],
+  hemiIntensity: [0, 3, 0.05],
+  shadowSoftness: [0, 10, 0.5],
+  shadowSize: [20, 150, 5],
+  terrainShadows: [0, 1, 1],
+  skyTopHue: [0, 360, 1],
+  skyTopSat: [0, 1, 0.01],
+  skyTopLight: [0, 1, 0.01],
+  horizonHue: [0, 360, 1],
+  horizonSat: [0, 1, 0.01],
+  horizonLight: [0, 1, 0.01],
+  skyCurve: [0.1, 3, 0.05],
+  fogNear: [0, 200, 5],
+  fogFar: [50, 400, 5],
+  colorVariation: [0, 1.5, 0.05],
+  patchScale: [5, 80, 1],
+  dryGrass: [0, 1, 0.01],
+  dirtPatches: [0, 1, 0.01],
+  stonePatches: [0, 1, 0.01],
+  stoneSlope: [5, 60, 1],
+  faceJitter: [0, 0.2, 0.005],
   crouchDragFactor: [0.2, 1, 0.05],
   pumpForce: [0, 3, 0.05],
   pumpWindow: [2, 20, 0.5],
@@ -110,7 +133,14 @@ export class DebugPanel {
   private readonly defaults = new Map<string, NumRecord>();
   private readonly refreshers: (() => void)[] = [];
 
-  constructor(private readonly groups: Record<string, NumRecord>) {
+  /**
+   * `onCommit`: por grupo, función que se llama al soltar uno de sus sliders (por ejemplo, para
+   * regenerar algo caro). Sin ella, los valores se leen en vivo cada frame.
+   */
+  constructor(
+    private readonly groups: Record<string, NumRecord>,
+    private readonly onCommit: Record<string, () => void> = {},
+  ) {
     this.el.id = 'debug';
     this.el.hidden = true;
 
@@ -131,7 +161,7 @@ export class DebugPanel {
       summary.textContent = name;
       section.append(summary);
       for (const key of Object.keys(obj)) {
-        if (typeof obj[key] === 'number') section.append(this.row(obj, key));
+        if (typeof obj[key] === 'number') section.append(this.row(obj, key, onCommit[name]));
       }
       this.el.append(section);
     }
@@ -219,15 +249,19 @@ export class DebugPanel {
   private restore(): void {
     for (const [name, obj] of Object.entries(this.groups)) Object.assign(obj, this.defaults.get(name));
     for (const r of this.refreshers) r();
+    for (const cb of Object.values(this.onCommit)) cb();
   }
 
   /** Copia los valores actuales listos para pegar en src/game/params.ts. */
   private copy(btn: HTMLButtonElement): void {
     const names: Record<string, string> = {
       Física: 'params',
+      Carrera: 'raceParams',
       Trucos: 'trickParams',
       Cámara: 'cameraParams',
       Render: 'renderParams',
+      Luz: 'lightParams',
+      'Color del terreno': 'terrainColorParams',
     };
     const text = Object.entries(this.groups)
       .map(([name, obj]) => {

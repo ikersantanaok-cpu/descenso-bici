@@ -39,6 +39,8 @@ export function buildTreeMeshes(field: HeightField, trees: Tree[]): THREE.Group 
   trunkGeo.translate(0, 0.8, 0);
   const foliage = instanced(foliageGeo, lambert(0x2f5a2a), trees.length, false);
   const trunks = instanced(trunkGeo, lambert(0x5a3d26), trees.length, false);
+  // Los árboles proyectan sombra sobre el terreno (dentro de la caja de sombras del sol).
+  foliage.castShadow = trunks.castShadow = true;
   const tint = new THREE.Color();
   for (const t of trees) {
     const y = field.height(t.x, t.z) - 0.1;

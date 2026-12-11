@@ -121,3 +121,34 @@ export const raceParams = {
 };
 
 export type RaceParams = typeof raceParams;
+
+/** Luz, cielo y niebla (se aplican en vivo cada frame). */
+export const lightParams = {
+  sunIntensity: 2.8, // fuerza del sol (luz directa, la que marca las caras)
+  sunElevation: 35, // grados del sol sobre el horizonte (bajo = sombras largas y relieve marcado)
+  sunAzimuth: 230, // grados de dónde viene el sol (0 = desde +Z, 90 = desde +X)
+  hemiIntensity: 0.9, // luz de cielo (azulada desde arriba) y de suelo (marrón desde abajo)
+  shadowSoftness: 3, // radio del suavizado del borde de las sombras
+  shadowSize: 60, // m de lado de la zona con sombras alrededor de la bici
+  terrainShadows: 1, // 1 = el relieve del terreno proyecta sombra; 0 = apagado (más rápido)
+  skyTopHue: 212, // color del cielo arriba (tono en grados, saturación y luz de 0 a 1)
+  skyTopSat: 0.5,
+  skyTopLight: 0.66,
+  horizonHue: 32, // color del horizonte; la niebla usa el mismo, así el terreno lejano se funde con el cielo
+  horizonSat: 0.75,
+  horizonLight: 0.8,
+  skyCurve: 0.55, // exponente del degradado: más bajo = el azul baja más hacia el horizonte
+  fogNear: 40, // m desde los que empieza la niebla
+  fogFar: 200, // m en los que la niebla tapa del todo (los chunks más lejanos ni se dibujan)
+};
+
+/** Color del terreno: ruido por cara, sin texturas. Al soltar un slider se regenera la malla (~1 s). */
+export const terrainColorParams = {
+  colorVariation: 1, // 0 = colores lisos como antes; 1 = manchas y variación completas
+  patchScale: 28, // m de tamaño típico de las manchas
+  dryGrass: 0.35, // cuánta hierba seca (amarillenta) hay
+  dirtPatches: 0.22, // cuántos parches de tierra oscura hay fuera del camino
+  stonePatches: 0.12, // cuántos parches de piedra hay en zonas llanas
+  stoneSlope: 30, // grados de pendiente a partir de los que el terreno se ve de piedra o tierra desnuda
+  faceJitter: 0.05, // variación de luz entre caras vecinas (aspecto low poly)
+};
