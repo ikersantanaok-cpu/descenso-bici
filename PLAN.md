@@ -160,9 +160,9 @@ Cada trail es un archivo JSON con una curva y datos encima. El juego lo conviert
 Pasos del generador (TrailBuilder):
 
 1. Leer los puntos de control y crear una spline suave (Catmull-Rom). El eje Y de cada punto define la pendiente.
-2. Muestrear la spline cada 0,25 m y calcular en cada muestra la dirección, el ancho y el peralte.
+2. Muestrear la spline cada 0,25 m y calcular en cada muestra la dirección, el ancho y el peralte (que sale de las bermas).
 3. Sumar al perfil de altura cada obstáculo (roller, table, double, step-down) como un cambio de altura a lo largo de t. Un gap es un foso en esa misma función.
-4. Aplicar el peralte al perfil lateral para crear las bermas.
+4. Aplicar el peralte de cada berma al perfil lateral. El lado alto sale solo: el exterior de la curva.
 5. Rellenar una rejilla de altura: de 0,25 a 0,5 m cerca del camino y de 2 m lejos. Las celdas del camino toman su altura del perfil y en los bordes se mezclan con el terreno natural (smoothstep).
 6. Dibujar una malla continua desde esa rejilla, en chunks de 64 m con vértices compartidos en los bordes.
 7. Colocar props (árboles, rocas, vallas) con InstancedMesh, fuera del camino y con margen libre en las zonas de aterrizaje.
@@ -186,9 +186,9 @@ Formato de datos propuesto:
   "theme": "forest",
   "controlPoints": [[0,0,0],[0,-4,40],[15,-9,80]],
   "width": [[0,3.0],[0.5,2.6],[1,3.0]],
-  "banking": [[0.18,0],[0.2,25],[0.25,0]],
   "obstacles": [
-    {"t": 0.12, "type": "roller", "length": 6, "height": 0.8},
+    {"t": 0.12, "type": "roller", "length": 16, "height": 0.8, "count": 3},
+    {"t": 0.20, "type": "berm", "length": 30, "angle": 25},
     {"t": 0.31, "type": "table", "designSpeed": 11, "gap": 4, "landingLength": 9}
   ],
   "checkpoints": [0.33, 0.66],
@@ -197,7 +197,7 @@ Formato de datos propuesto:
 }
 ```
 
-Los pares de `width` y `banking` son [t, valor] y se interpolan. Todo lo demás del trail sale de este archivo.
+Los pares de `width` son [t, ancho] y se interpolan. El `t` de cada obstáculo es donde empieza. Las bermas son un obstáculo `{t, length, angle}`: no hay tabla de peralte aparte (decidido en el H3). Los rollers van en tramos casi llanos y miden unos 16 m. Todo lo demás del trail sale de este archivo.
 
 **Obstáculos disponibles:** roller, table, double, step-down (drop), gap, curva peraltada (berma), raíces, rock garden, puente de madera, tramo estrecho. No hay wallride en la v1. Cada trail usa un subconjunto.
 
@@ -427,7 +427,7 @@ Listo cuando: abres el enlace público y ves un cubo girando. Cumplido: https://
 
 Listo cuando: la bici baja una rampa y reacciona a A, D y S. Cumplido, y además despegue físico en crestas y salto con Espacio, con tests.
 
-### H2. Manejo y cámara (el hito clave) — implementado, pendiente de validar jugando
+### H2. Manejo y cámara (el hito clave) — implementado, pendiente de zonas de aterrizaje (limpio, sucio, caída)
 - [x] Giro suavizado, freno, pump con Shift y salto al pulsar con coyote time (y buffer de 0,1 s)
 - [x] Alineación del modelo con la normal del suelo, suavizada
 - [x] Control en el aire y regla de aterrizaje (35°; caída = vuelta a la salida hasta que haya checkpoints en el H4)
@@ -445,7 +445,7 @@ Ajuste tras la primera prueba (H2): las teclas W/S/A/D que ya estaban pulsadas a
 Listo cuando: 10 minutos jugando en una pista de pruebas se sienten bien y nadie se queja del control.
 
 ### H3. Generador de trails
-- [ ] Spline desde JSON con ancho y peralte
+- [x] Spline desde JSON con ancho y peralte (bermas como obstáculo `{t, length, angle}`)
 - [ ] Rejilla de altura fina como única fuente de suelo
 - [ ] Obstáculos roller, table y berma, con saltos calculados desde distancia y velocidad
 - [ ] Validador `npm run validate-trails`
