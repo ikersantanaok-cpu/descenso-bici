@@ -42,6 +42,7 @@ export const params = {
   airYawRate: 5, // rad/s, velocidad máxima de giro con A/D (un 360° en ~1,4 s)
   airYawRampIn: 0.25, // s que tarda el giro en el aire en ir de 0 a la velocidad máxima
   airYawDamping: 10, // 1/s, frenada del giro al soltar A/D (10 → casi parado en 0,3 s)
+  airHeldYawDelay: 0.15, // s: A/D pulsada ya al despegar empieza a girar la bici tras este tiempo (W/S no, hasta soltarlas)
   airAutoLevel: 1.5, // 1/s, sin W/S la bici se alinea sola con la trayectoria
   airYawAutoLevel: 2, // 1/s, sin A/D el rumbo se endereza solo hacia la trayectoria
   airYawAssistAngle: 45, // grados: solo se endereza solo si va torcido menos que esto

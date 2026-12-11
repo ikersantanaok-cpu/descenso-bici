@@ -73,6 +73,7 @@ const RANGES: Record<string, [number, number, number]> = {
   airAutoLevel: [0, 6, 0.1],
   airYawRampIn: [0, 1, 0.01],
   airYawDamping: [0, 30, 0.5],
+  airHeldYawDelay: [0, 1, 0.01],
   airTuckDepth: [0, 0.5, 0.01],
   airExtendHeight: [0, 0.2, 0.01],
   airExtendLead: [0, 0.6, 0.01],

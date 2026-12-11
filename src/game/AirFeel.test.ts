@@ -57,12 +57,15 @@ describe('giro en el aire suavizado', () => {
     expect(Math.abs(b.airYawVel)).toBeLessThan(0.01 * max);
   });
 
-  it('una tecla pulsada desde el suelo sigue sin girar en el aire', () => {
+  it('una A/D pulsada desde el suelo no gira hasta airHeldYawDelay, y luego sí', () => {
     const bike = new Bike(flat, big);
     bike.reset(0, 0, 0, 8);
     bike.step(DT, { ...NO_INPUT, steer: 1, jump: true });
-    for (let i = 0; i < 30; i++) bike.step(DT, { ...NO_INPUT, steer: 1 });
+    const before = Math.round(big.airHeldYawDelay / DT) - 2;
+    for (let i = 0; i < before; i++) bike.step(DT, { ...NO_INPUT, steer: 1 });
     expect(bike.airYawVel).toBe(0);
+    for (let i = 0; i < 10; i++) bike.step(DT, { ...NO_INPUT, steer: 1 });
+    expect(bike.airYawVel).toBeLessThan(0);
   });
 
   it('en el aire se conoce el tiempo hasta tocar suelo, y baja hasta aterrizar', () => {

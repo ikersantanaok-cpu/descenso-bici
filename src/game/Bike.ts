@@ -159,12 +159,14 @@ export class Bike {
   private takeoffNormal: Vec3 = { x: 0, y: 1, z: 0 };
   private takeoffRoll = 0;
   /**
-   * Teclas que ya estaban pulsadas al despegar: no actúan en el aire hasta que se sueltan.
-   * Así, venir con W o girando con A/D no te pone de morro ni te hace girar sin querer.
+   * W/S que ya estaban pulsadas al despegar: no actúan en el aire hasta que se sueltan (venir con W
+   * no te pone de morro). A/D pulsada al despegar sí actúa, pero tras airHeldYawDelay s: así un
+   * toque de dirección al salir de una curva apenas gira la bici, y mantenerla sirve para el 360.
    */
   private lockForward = false;
   private lockBack = false;
   private lockSteer = 0;
+  private lockSteerTimer = 0;
   /** Derrape tras un sucio: tiempo que queda, duración total, pérdida total y rapidez del giro. */
   private recoverTimer = 0;
   private recoverTime = 0;
@@ -204,6 +206,7 @@ export class Bike {
     this.timeToLand = null;
     this.lockForward = this.lockBack = false;
     this.lockSteer = 0;
+    this.lockSteerTimer = 0;
     this.grounded = true;
     this.airTime = 0;
     this.crouching = false;
@@ -353,6 +356,7 @@ export class Bike {
     this.lockForward = input.forward;
     this.lockBack = input.back;
     this.lockSteer = Math.sign(input.steer);
+    this.lockSteerTimer = this.lockSteer !== 0 ? p.airHeldYawDelay : 0;
     this.airYawVel = 0;
     this.timeToLand = null;
     this.vx = dx * this.speed * cos;
@@ -406,10 +410,15 @@ export class Bike {
       }
     }
 
-    // Las teclas mantenidas desde el suelo no cuentan hasta soltarlas.
+    // W/S mantenidas desde el suelo no cuentan hasta soltarlas. A/D mantenida desde el suelo cuenta
+    // tras airHeldYawDelay (soltarla o cambiar de lado la desbloquea al momento).
     if (!input.forward) this.lockForward = false;
     if (!input.back) this.lockBack = false;
     if (Math.sign(input.steer) !== this.lockSteer) this.lockSteer = 0;
+    if (this.lockSteer !== 0) {
+      this.lockSteerTimer -= dt;
+      if (this.lockSteerTimer <= 1e-9) this.lockSteer = 0;
+    }
     const forward = input.forward && !this.lockForward;
     const back = input.back && !this.lockBack;
     const steerIn = this.lockSteer !== 0 ? 0 : clamp(input.steer, -1, 1);
