@@ -10,6 +10,8 @@ export interface RiderState {
   grounded: boolean;
   /** s hasta tocar suelo (en el aire), o null. */
   timeToLand: number | null;
+  /** Trucos: desplazamiento visual en grados y no-hander de 0 a 1. */
+  tricks: { yawOffset: number; rollOffset: number; noHander: number };
 }
 
 /** Las 4 zonas coloreables del plan (la pantalla de personalizar llega en el H9). */
@@ -39,6 +41,9 @@ type Part = keyof BikeColors | keyof typeof FIXED;
 type V = [number, number, number];
 
 const v = (p: V) => new THREE.Vector3(p[0], p[1], p[2]);
+/** m sobre el suelo del punto sobre el que gira la bici en whips y tabletops (cadera del piloto). */
+const TRICK_PIVOT = 0.8;
+const DEG = Math.PI / 180;
 const UP = new THREE.Vector3(0, 1, 0);
 
 /**
@@ -71,6 +76,12 @@ export class BikeModel {
   readonly materials: Record<keyof BikeColors, THREE.MeshLambertMaterial>;
   /** El piloto va en su propio grupo para poder agacharlo. Su origen está a la altura de los pedales. */
   private readonly rider = new THREE.Group();
+  /** Pivote de los trucos (whip, tabletop) y contenido que gira con él. */
+  private readonly trick = new THREE.Group();
+  private readonly body = new THREE.Group();
+  /** Brazos, con el origen en los hombros (no-hander). */
+  private readonly arms = new THREE.Group();
+  private readonly trickEuler = new THREE.Euler(0, 0, 0, 'YZX');
   private readonly basis = new THREE.Matrix4();
   private readonly target = new THREE.Quaternion();
   private readonly f = new THREE.Vector3();
@@ -101,6 +112,7 @@ export class BikeModel {
     // Piezas pendientes de fusionar: por grupo (bici o piloto) y material.
     const bikeParts = new Map<Part, THREE.BufferGeometry[]>();
     const riderParts = new Map<Part, THREE.BufferGeometry[]>();
+    const armParts = new Map<Part, THREE.BufferGeometry[]>();
     let parts = bikeParts;
     const put = (part: Part, geo: THREE.BufferGeometry) => {
       const g = geo.index ? geo.toNonIndexed() : geo;
@@ -243,7 +255,9 @@ export class BikeModel {
     bar('clothes', rel(pelvis), rel(chest), 0.34, 0.2);
     at('pants', new THREE.BoxGeometry(0.3, 0.14, 0.2), rel(pelvis));
 
-    // Brazos: codos abiertos hacia fuera y atrás, manos en los puños
+    // Brazos: codos abiertos hacia fuera y atrás, manos en los puños. Van en su propio grupo,
+    // con la misma geometría, para poder levantarlos en el no-hander.
+    parts = armParts;
     const upperArm = 0.3;
     const forearm = 0.3;
     for (const s of [-1, 1]) {
@@ -255,6 +269,8 @@ export class BikeModel {
       bar('clothes', rel(elbow), rel(hand), 0.085);
       at('black', new THREE.BoxGeometry(0.08, 0.07, 0.09), rel(hand)); // guante
     }
+    parts = riderParts;
+    const shoulders = rel([0, chest[1] - 0.02, chest[2]]);
 
     // Cuello y casco integral con visera, mentonera y gafas
     const head: V = [0, 1.55, 0.2];
@@ -278,10 +294,22 @@ export class BikeModel {
         target.add(mesh);
       }
     };
-    build(this.group, bikeParts);
+    // group (posición y orientación) → trick (pivote de whip y tabletop, a la altura de la cadera)
+    // → body (bici y piloto). Los brazos giran desde los hombros.
+    build(this.body, bikeParts);
     build(this.rider, riderParts);
+    const armsInner = new THREE.Group();
+    build(armsInner, armParts);
+    armsInner.position.set(-shoulders[0], -shoulders[1], -shoulders[2]);
+    this.arms.position.set(shoulders[0], shoulders[1], shoulders[2]);
+    this.arms.add(armsInner);
+    this.rider.add(this.arms);
     this.rider.position.y = pivotY;
-    this.group.add(this.rider);
+    this.body.add(this.rider);
+    this.trick.position.y = TRICK_PIVOT;
+    this.body.position.y = -TRICK_PIVOT;
+    this.trick.add(this.body);
+    this.group.add(this.trick);
   }
 
   /**
@@ -309,5 +337,14 @@ export class BikeModel {
     this.pose = snap ? target : stepPose(this.pose, target, dt, this.rp);
     const riderHeight = 1.32; // de los pedales a lo alto del casco
     this.rider.scale.y = 1 - riderDrop(this.crouch, this.pose, this.rp) / riderHeight;
+
+    // Trucos (solo visual): whip y tabletop giran la bici y el piloto sobre la cadera; el
+    // no-hander levanta los brazos desde los hombros. Los ángulos ya vienen suavizados.
+    // Rumbo sobre el eje vertical local (+ = morro a la izquierda) y luego inclinación sobre el
+    // eje de avance (+ = arriba hacia la derecha; el +X local es la izquierda de la bici).
+    const t = rider.tricks;
+    this.trickEuler.set(0, t.yawOffset * DEG, t.rollOffset * DEG);
+    this.trick.quaternion.setFromEuler(this.trickEuler);
+    this.arms.rotation.x = -this.rp.noHanderArmAngle * DEG * t.noHander;
   }
 }

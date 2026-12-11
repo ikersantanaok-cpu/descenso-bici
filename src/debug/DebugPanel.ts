@@ -35,6 +35,17 @@ const RANGES: Record<string, [number, number, number]> = {
   airExtendHeight: [0, 0.2, 0.01],
   airExtendLead: [0, 0.6, 0.01],
   airPoseRate: [1, 30, 0.5],
+  noHanderArmAngle: [0, 180, 1],
+  whipRoll: [0, 90, 1],
+  whipYaw: [0, 90, 1],
+  tabletopRoll: [0, 90, 1],
+  trickInTime: [0.02, 1, 0.01],
+  trickOutTime: [0.02, 1, 0.01],
+  trickMinHold: [0, 1, 0.01],
+  whipPoints: [0, 1000, 10],
+  tabletopPoints: [0, 1000, 10],
+  noHanderPoints: [0, 1000, 10],
+  trickDirtyFactor: [0, 1, 0.05],
   landCleanPitch: [0, 90, 1],
   landCleanRoll: [0, 90, 1],
   landCleanYaw: [0, 120, 1],
@@ -200,7 +211,12 @@ export class DebugPanel {
 
   /** Copia los valores actuales listos para pegar en src/game/params.ts. */
   private copy(btn: HTMLButtonElement): void {
-    const names: Record<string, string> = { Física: 'params', Cámara: 'cameraParams', Render: 'renderParams' };
+    const names: Record<string, string> = {
+      Física: 'params',
+      Trucos: 'trickParams',
+      Cámara: 'cameraParams',
+      Render: 'renderParams',
+    };
     const text = Object.entries(this.groups)
       .map(([name, obj]) => {
         const body = Object.entries(obj)

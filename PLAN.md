@@ -100,7 +100,7 @@ Parámetros que tienen que ser editables desde un solo archivo, porque se van a 
 | pumpForce | Impulso del pump en bajadas |
 | coyoteTime y jumpBuffer | Margen de salto antes y después del suelo |
 | airControl | Cuánto giras en el aire |
-| crashAngle | Ángulo máximo de aterrizaje seguro |
+| landClean* / landCrash* | Umbrales de las zonas de aterrizaje (limpio, sucio, caída) por cabeceo, lateral y rumbo |
 | jumpImpulse | Fuerza del salto |
 
 Caerse tiene tres causas: aterrizar torcido, chocar a mucha velocidad contra un árbol o una roca grande, y salirte del trail por una zona de fuera de límites.
@@ -127,9 +127,9 @@ Sin pedaleo, la única forma de ganar velocidad es la trazada, las bermas y el p
 Reglas de tricks:
 
 - Un trick necesita un tiempo mínimo en el aire para contar (por ejemplo 0,4 s para un whip).
-- Whip, tabletop y no-hander se deshacen solos en 0,3 s al soltar la tecla. Hay que soltarla antes de aterrizar: si tocas el suelo con la bici tumbada, es caída.
+- Whip, tabletop y no-hander se deshacen solos en 0,2 s al soltar la tecla (`trickOutTime`). Hay que soltarla antes de aterrizar: si tocas el suelo con la bici aún tumbada, lo que quede cuenta como error lateral y de rumbo, y el aterrizaje es sucio (nunca caída por eso).
 - El giro 360° cuenta cuando completas una vuelta entera y aterrizas con el rumbo a menos de 35° de la dirección de avance. Con media vuelta, es caída.
-- Los puntos solo se suman si aterrizas limpio. Si te caes, pierdes los puntos de ese salto.
+- Los puntos se suman enteros si aterrizas limpio, a la mitad si es sucio (`trickDirtyFactor`) y se pierden si te caes.
 - Dos tricks distintos en el mismo salto dan combo (multiplicador x1,5). Tres, x2.
 - Más altura y más tiempo en el aire multiplican los puntos del trick.
 
@@ -427,10 +427,10 @@ Listo cuando: abres el enlace público y ves un cubo girando. Cumplido: https://
 
 Listo cuando: la bici baja una rampa y reacciona a A, D y S. Cumplido, y además despegue físico en crestas y salto con Espacio, con tests.
 
-### H2. Manejo y cámara (el hito clave) — implementado, pendiente de zonas de aterrizaje (limpio, sucio, caída)
+### H2. Manejo y cámara (el hito clave) — implementado, pendiente de que Iker lo juegue 10 min
 - [x] Giro suavizado, freno, pump con Shift y salto al pulsar con coyote time (y buffer de 0,1 s)
 - [x] Alineación del modelo con la normal del suelo, suavizada
-- [x] Control en el aire y regla de aterrizaje (35°; caída = vuelta a la salida hasta que haya checkpoints en el H4)
+- [x] Control en el aire y aterrizaje en 3 zonas: limpio, sucio y caída (caída = vuelta a la salida hasta que haya checkpoints en el H4)
 - [x] Cámara de seguimiento con FOV dinámico (70° → 90°) y sacudida al aterrizar fuerte
 - [x] Panel de depuración (F1) con los parámetros de física, cámara y render editables en vivo
 - [x] Los rollers de Flow se pueden rodar sin despegar a velocidad normal
@@ -442,9 +442,15 @@ Decisión sobre el auto-nivelado en el aire (H2): sin W/S la bici sigue la traye
 
 Ajuste tras la primera prueba (H2): las teclas W/S/A/D que ya estaban pulsadas al despegar no actúan en el aire hasta soltarlas (venir con W te ponía de morro; despegar girando te hacía girar en el aire y caer por rumbo). Además, sin A/D el rumbo se endereza solo hacia la trayectoria si va torcido menos de 45° (`airYawAutoLevel`, `airYawAssistAngle`); una media vuelta sigue siendo caída. Piloto y bici más detallados, fusionados por material (~9 draw calls).
 
+Decisión sobre los aterrizajes (H2, cierre): al tocar suelo se miden tres errores, cabeceo (bici frente a la pendiente), lateral (frente a la inclinación del suelo hacia el lado) y rumbo (bici frente a su velocidad horizontal). Limpio hasta 30° de cabeceo, 30° lateral y 35° de rumbo. Sucio entre eso y la caída: pierdes hasta un 40 % de velocidad en proporción al error y la bici derrapa hasta alinearse con la velocidad en 0,3 s, sin reinicio. Caída solo con más de 110° de rumbo (de espaldas) o más de 70° de cabeceo o lateral. Un 90° es sucio. Sustituye a `crashAngle` (35°). El validador cuenta los aterrizajes sucios como fallo: un trail tiene que poder rodarse limpio a su velocidad de diseño.
+
+Decisión sobre la sensación en el aire (H2, cierre): A/D en el aire controlan una velocidad de giro con rampa de entrada (`airYawRampIn`, 0,25 s), tope (`airYawRate`, 5 rad/s) y amortiguación al soltar (`airYawDamping`, 10/s). Siguen las teclas bloqueadas desde el despegue y el auto-nivelado. El piloto se encoge al despegar y se estira 0,25 s antes de tocar suelo (solo visual, sección Render del panel).
+
+Pendiente para el H4 (visto al cerrar el H2): en el aire la bici no se inclina de lado, así que aterrizar en una berma muy peraltada (más de 30°) es sucio por lateral. Si el Flow tiene saltos que caen en bermas, habrá que nivelar también la inclinación lateral antes de tocar suelo.
+
 Listo cuando: 10 minutos jugando en una pista de pruebas se sienten bien y nadie se queja del control.
 
-### H3. Generador de trails — implementado, pendiente de validar jugando
+### H3. Generador de trails — implementado, pendiente de validación de Iker
 - [x] Spline desde JSON con ancho y peralte (bermas como obstáculo `{t, length, angle}`)
 - [x] Rejilla de altura fina como única fuente de suelo, y malla por chunks dibujada desde ella
 - [x] Obstáculos roller, table y berma, con saltos calculados desde distancia y velocidad
@@ -464,7 +470,7 @@ Pendiente para el H4 (visto en el validador del H3):
 
 Listo cuando: un JSON de prueba genera un trail jugable de principio a fin.
 
-### H4. Trail 1 completo
+### H4. Trail 1 completo — sin empezar
 - [ ] Tramos del trail Flow construidos
 - [ ] Árboles y props con InstancedMesh
 - [ ] Cronómetro, checkpoints por progreso, fuera de límites y meta
@@ -479,7 +485,10 @@ Listo cuando: puedes terminar el Flow en menos de 80 s y quieres repetirlo.
 
 Listo cuando: compites contra tu run anterior y la diferencia en checkpoints se ve en pantalla.
 
-### H6. Tricks y puntos
+### H6. Tricks y puntos — trucos básicos (whip, tabletop, no-hander) adelantados; faltan 360, puntuación final e integración con récords
+
+Adelantado al cerrar el H2 (versión mínima): las flechas solo actúan en el aire. ← / → whip (la bici gira y se tumba hasta 40° y 65°), ↑ tabletop (se tumba 80°), ↓ no-hander (el piloto levanta los brazos). Es solo visual: no cambia la velocidad ni la trayectoria. Cada truco puntúa por el tiempo que se mantiene (puntos por segundo, mínimo 0,15 s), y al aterrizar se suman enteros (limpio), a la mitad (sucio) o se pierden (caída). Un texto pequeño muestra el truco y los puntos del salto. Parámetros en la sección "Trucos" del panel F1 (`trickParams`). Sin combos, sin multiplicadores por altura y sin récord de puntos todavía.
+
 - [ ] Whip, tabletop, no-hander y giro 360°
 - [ ] Regla de limpieza al aterrizar
 - [ ] Combos y multiplicadores

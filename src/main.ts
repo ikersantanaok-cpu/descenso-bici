@@ -5,7 +5,8 @@ import { JumpEditor } from './debug/JumpEditor';
 import { Bike, type BikeInput } from './game/Bike';
 import { CameraRig } from './game/CameraRig';
 import { Input } from './game/Input';
-import { cameraParams, params, renderParams } from './game/params';
+import { cameraParams, params, renderParams, trickParams } from './game/params';
+import { TRICK_LABEL } from './game/Tricks';
 import { BikeModel } from './render/BikeModel';
 import testTrail from './trails/test.json';
 import type { HeightField } from './world/Ground';
@@ -102,7 +103,7 @@ const model = new BikeModel();
 scene.add(model.group);
 const rig = new CameraRig(camera, ground);
 const input = new Input();
-const panel = new DebugPanel({ Física: params, Cámara: cameraParams, Render: renderParams });
+const panel = new DebugPanel({ Física: params, Trucos: trickParams, Cámara: cameraParams, Render: renderParams });
 
 const prev = { x: 0, y: 0, z: 0 };
 const renderPos = { x: 0, y: 0, z: 0 };
@@ -134,11 +135,41 @@ if (world) {
 }
 
 // Solo en desarrollo: acceso desde la consola para depurar (no entra en el build).
-if (import.meta.env.DEV) Object.assign(window, { __game: { bike, resetBike, params, cameraParams, world } });
+if (import.meta.env.DEV) Object.assign(window, { __game: { bike, resetBike, params, trickParams, cameraParams, world } });
 
 // --- Pausa y avisos ---
 const pauseEl = document.getElementById('pause')!;
 const flashEl = document.getElementById('flash')!;
+const trickEl = document.getElementById('trick')!;
+
+/** Texto pequeño de trucos: en el aire, nombre y puntos del salto; al aterrizar, el resultado un momento. */
+let trickResultTimer = 0;
+function showTrickResult(): void {
+  const r = bike.tricks.lastResult;
+  if (!r || r.names.length === 0) return;
+  const names = r.names.map((n) => TRICK_LABEL[n]).join(' + ');
+  const how = r.zone === 'limpio' ? 'limpio' : r.zone === 'sucio' ? 'sucio, mitad' : 'caída, perdidos';
+  trickEl.textContent = `${names}  +${r.points}  (${how})`;
+  trickEl.hidden = false;
+  trickResultTimer = 1.5;
+}
+function updateTrickText(dt: number): void {
+  if (!bike.grounded && !bike.crashed) {
+    const names = bike.tricks.names;
+    if (names.length > 0) {
+      trickEl.textContent = `${names.map((n) => TRICK_LABEL[n]).join(' + ')}  ${bike.tricks.jumpPoints}`;
+      trickEl.hidden = false;
+      trickResultTimer = 0;
+      return;
+    }
+  }
+  if (trickResultTimer > 0) {
+    trickResultTimer -= dt;
+    if (trickResultTimer <= 0) trickEl.hidden = true;
+  } else {
+    trickEl.hidden = true;
+  }
+}
 let paused = false;
 
 function setPaused(p: boolean): void {
@@ -221,6 +252,11 @@ function frame(now: number): void {
         back: input.isDown('back'),
         crouch: input.isDown('crouch'),
         jump: input.consumePressed('jump'),
+        tricks: {
+          whip: (input.isDown('trickRight') ? 1 : 0) - (input.isDown('trickLeft') ? 1 : 0),
+          tabletop: input.isDown('trickUp'),
+          noHander: input.isDown('trickDown'),
+        },
       };
       bike.step(STEP, bi);
       acc -= STEP;
@@ -231,6 +267,7 @@ function frame(now: number): void {
     if (bike.landings !== seenLandings) {
       seenLandings = bike.landings;
       if (bike.lastLanding) rig.landingImpact(bike.lastLanding.impact);
+      showTrickResult();
     }
     if (bike.crashed) {
       if (crashTimer === 0) flash('¡Caída!', 0.6);
@@ -257,6 +294,7 @@ function frame(now: number): void {
   sun.position.set(renderPos.x + SUN_OFFSET.x, renderPos.y + SUN_OFFSET.y, renderPos.z + SUN_OFFSET.z);
   sun.target.position.set(renderPos.x, renderPos.y, renderPos.z);
 
+  updateTrickText(paused ? 0 : dt);
   if (flashTimer > 0) {
     flashTimer -= dt;
     if (flashTimer <= 0) flashEl.hidden = true;

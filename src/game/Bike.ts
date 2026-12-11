@@ -1,6 +1,7 @@
 import { groundNormal, profileAlong, type HeightField, type Vec3 } from '../world/Ground';
-import { landingZone, NO_ERRORS, type LandingAxis, type LandingErrors, type LandingZone } from './Landing';
-import { params as defaultParams, type BikeParams } from './params';
+import { landingZone, type LandingAxis, type LandingZone } from './Landing';
+import { params as defaultParams, trickParams as defaultTrickParams, type BikeParams, type TrickParams } from './params';
+import { NO_TRICKS, Tricks, type TrickInput } from './Tricks';
 
 /** Lo que la bici necesita del teclado en un paso de física. */
 export interface BikeInput {
@@ -14,6 +15,8 @@ export interface BikeInput {
   crouch: boolean;
   /** Espacio pulsado en este paso (flanco, no mantenido). */
   jump: boolean;
+  /** Flechas: whip, tabletop y no-hander. Solo actúan en el aire y no cambian la física. */
+  tricks?: TrickInput;
 }
 
 export const NO_INPUT: BikeInput = { steer: 0, forward: false, back: false, crouch: false, jump: false };
@@ -135,7 +138,13 @@ export class Bike {
   constructor(
     readonly ground: HeightField,
     readonly p: BikeParams = defaultParams,
-  ) {}
+    tp: TrickParams = defaultTrickParams,
+  ) {
+    this.tricks = new Tricks(tp);
+  }
+
+  /** Trucos del salto actual (whip, tabletop, no-hander). */
+  readonly tricks: Tricks;
 
   get totalSpeed(): number {
     return this.grounded ? this.speed : Math.hypot(this.vx, this.vy, this.vz);
@@ -169,6 +178,7 @@ export class Bike {
     this.airSpin = 0;
     this.slideYaw = 0;
     this.recoverTimer = this.recoverTime = this.recoverLoss = this.slideRate = 0;
+    this.tricks.reset();
     this.lastTakeoff = null;
     this.lastLanding = null;
     this.lastAirTime = 0;
@@ -180,6 +190,8 @@ export class Bike {
 
   step(dt: number, input: BikeInput): void {
     if (this.crashed) return;
+    // Los trucos van antes de la física: si este paso aterriza, cuenta lo que quede de ellos.
+    this.tricks.step(dt, input.tricks ?? NO_TRICKS, !this.grounded);
     const target = clamp(input.steer, -1, 1);
     this.steer = approach(this.steer, target, dt / Math.max(this.p.steerRamp, 1e-3));
     this.crouching = input.crouch;
@@ -278,6 +290,7 @@ export class Bike {
   ): void {
     const p = this.p;
     this.finishRecover();
+    this.tricks.takeoff();
     this.lockForward = input.forward;
     this.lockBack = input.back;
     this.lockSteer = Math.sign(input.steer);
@@ -437,14 +450,6 @@ export class Bike {
   }
 
   /**
-   * Restos de un truco (whip, tabletop) que aún no ha vuelto a 0, en grados. Cuentan como error
-   * de rumbo y lateral al aterrizar, pero nunca llevan a caída.
-   */
-  protected trickResidue(): LandingErrors {
-    return NO_ERRORS;
-  }
-
-  /**
    * Fin del vuelo. Se miden tres errores (cabeceo, lateral y rumbo) y se clasifica el aterrizaje
    * en limpio, sucio o caída (ver Landing.ts). En limpio y sucio la bici sigue hacia donde va su
    * velocidad; en sucio pierde velocidad y el cuerpo se alinea en landRealignTime (derrape corto).
@@ -459,19 +464,22 @@ export class Bike {
     const fz = Math.cos(this.bodyYaw);
     const bodyProf = profileAlong(this.ground, this.x, this.z, fx, fz, p.curvatureSampleStep);
     const pitchError = wrapAngle(this.bodyPitch - Math.atan(bodyProf.slope));
-    // Lateral: en el aire la bici va sin inclinación lateral, así que el error es la inclinación
-    // del suelo hacia el lado derecho de la bici, (-cos yaw, 0, sin yaw).
+    // Lateral (+ = la parte de arriba de la bici hacia la derecha, respecto al suelo): en el aire
+    // la bici va sin inclinación lateral, así que es la pendiente del suelo hacia su lado derecho,
+    // (-cos yaw, 0, sin yaw). Si el suelo sube hacia la derecha, la bici queda "caída" a la derecha.
     const sideProf = profileAlong(this.ground, this.x, this.z, -fz, fx, p.curvatureSampleStep);
-    const rollError = -Math.atan(sideProf.slope);
+    const rollError = Math.atan(sideProf.slope);
     const n = groundNormal(this.ground, this.x, this.z, p.curvatureSampleStep);
     const impact = -(this.vx * n.x + this.vy * n.y + this.vz * n.z);
 
+    // Lo que quede de un whip o tabletop cuenta como error lateral y de rumbo, sin llegar a caída.
     const res = landingZone(
       { pitch: pitchError / DEG, roll: rollError / DEG, yaw: yawError / DEG },
       p,
-      this.trickResidue(),
+      this.tricks.residue(),
     );
     const crash: CrashReason | null = res.zone === 'caida' ? res.axis : null;
+    this.tricks.land(res.zone);
 
     this.lastAirTime = this.airTime;
     this.lastLanding = {

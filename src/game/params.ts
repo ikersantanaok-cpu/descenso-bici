@@ -56,6 +56,22 @@ export const params = {
 
 export type BikeParams = typeof params;
 
+/** Trucos con las flechas (versión mínima adelantada del H6). Los ángulos son solo visuales. */
+export const trickParams = {
+  whipRoll: 65, // grados que se tumba la bici en el whip (← / →)
+  whipYaw: 40, // grados que gira la bici sobre su eje vertical en el whip
+  tabletopRoll: 80, // grados que se tumba la bici en el tabletop (↑)
+  trickInTime: 0.25, // s para llegar al truco completo
+  trickOutTime: 0.2, // s para volver a 0 al soltar la tecla
+  trickMinHold: 0.15, // s mínimos con la tecla pulsada para que el truco cuente
+  whipPoints: 150, // puntos por segundo mantenido
+  tabletopPoints: 200,
+  noHanderPoints: 150,
+  trickDirtyFactor: 0.5, // parte de los puntos que se queda en un aterrizaje sucio
+};
+
+export type TrickParams = typeof trickParams;
+
 export const cameraParams = {
   distance: 4, // m detrás de la bici
   height: 1.8, // m por encima
@@ -82,4 +98,5 @@ export const renderParams = {
   airExtendHeight: 0.06, // m que se estira antes de aterrizar
   airExtendLead: 0.25, // s antes de tocar suelo en los que empieza a estirarse
   airPoseRate: 9, // 1/s, rapidez del cambio de pose
+  noHanderArmAngle: 95, // grados que levanta los brazos en el no-hander (↓)
 };
