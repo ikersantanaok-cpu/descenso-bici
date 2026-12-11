@@ -15,7 +15,13 @@ export interface RiderState {
   steer: number;
   speed: number;
   /** Trucos: desplazamiento visual en grados y no-hander de 0 a 1. */
-  tricks: { yawOffset: number; rollOffset: number; noHander: number };
+  tricks: {
+    whipYawOffset: number;
+    whipRollOffset: number;
+    tabletopRollOffset: number;
+    barOffset: number;
+    noHander: number;
+  };
 }
 
 /** Las 4 zonas coloreables del plan (la pantalla de personalizar llega en el H9). */
@@ -45,8 +51,12 @@ type Part = keyof BikeColors | keyof typeof FIXED;
 type V = [number, number, number];
 
 const v = (p: V) => new THREE.Vector3(p[0], p[1], p[2]);
-/** m sobre el suelo del punto sobre el que gira la bici en whips y tabletops (cadera del piloto). */
+/** m sobre el suelo del punto sobre el que gira la bici en el tabletop (cadera del piloto). */
 const TRICK_PIVOT = 0.8;
+/** Eje vertical del giro del whip: pasa por el eje de la rueda delantera (z local). */
+export const WHIP_YAW_PIVOT_Z = 0.58;
+/** m sobre el suelo del eje largo sobre el que se inclina la bici en el whip (entre ruedas y cadera). */
+export const WHIP_ROLL_PIVOT = 0.55;
 const DEG = Math.PI / 180;
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -85,7 +95,9 @@ export class BikeModel {
   private readonly body = new THREE.Group();
   /** Brazos, con el origen en los hombros (no-hander). */
   private readonly arms = new THREE.Group();
-  private readonly trickEuler = new THREE.Euler(0, 0, 0, 'YZX');
+  /** Whip: giro alrededor de la rueda delantera y, dentro, inclinación sobre el eje largo. */
+  private readonly whipYaw = new THREE.Group();
+  private readonly whipRoll = new THREE.Group();
   /** Rueda delantera, horquilla y manillar, con el origen arriba de la pipa de dirección. */
   private readonly front = new THREE.Group();
   private readonly steerAxis = new THREE.Vector3(0, 1, 0);
@@ -312,8 +324,9 @@ export class BikeModel {
         target.add(mesh);
       }
     };
-    // group (posición y orientación) → trick (pivote de whip y tabletop, a la altura de la cadera)
-    // → body (bici y piloto). Los brazos giran desde los hombros.
+    // group (posición y orientación) → whipYaw (eje vertical por la rueda delantera) → whipRoll
+    // (eje largo de la bici) → trick (tabletop, sobre la cadera) → body (bici y piloto).
+    // Los brazos giran desde los hombros y el manillar sobre la pipa.
     build(this.body, bikeParts);
     // Dirección: gira sobre el eje de la pipa (de la parte baja a la alta), con pivote arriba.
     const frontInner = new THREE.Group();
@@ -335,7 +348,24 @@ export class BikeModel {
     this.trick.position.y = TRICK_PIVOT;
     this.body.position.y = -TRICK_PIVOT;
     this.trick.add(this.body);
-    this.group.add(this.trick);
+    const yawInner = new THREE.Group();
+    const rollInner = new THREE.Group();
+    this.whipYaw.position.z = WHIP_YAW_PIVOT_Z;
+    yawInner.position.z = -WHIP_YAW_PIVOT_Z;
+    this.whipRoll.position.y = WHIP_ROLL_PIVOT;
+    rollInner.position.y = -WHIP_ROLL_PIVOT;
+    rollInner.add(this.trick);
+    this.whipRoll.add(rollInner);
+    yawInner.add(this.whipRoll);
+    this.whipYaw.add(yawInner);
+    this.group.add(this.whipYaw);
+  }
+
+  /** Posición en el mundo de un punto de la bici en coordenadas del modelo (para tests y depuración). */
+  bodyPointToWorld(p: Vec3): Vec3 {
+    this.group.updateMatrixWorld(true);
+    const w = this.body.localToWorld(new THREE.Vector3(p.x, p.y, p.z));
+    return { x: w.x, y: w.y, z: w.z };
   }
 
   /**
@@ -367,20 +397,22 @@ export class BikeModel {
     const riderHeight = 1.32; // de los pedales a lo alto del casco
     this.rider.scale.y = 1 - riderDrop(this.crouch, this.pose, this.rp) / riderHeight;
 
-    // Trucos (solo visual): whip y tabletop giran la bici y el piloto sobre la cadera; el
-    // no-hander levanta los brazos desde los hombros. Los ángulos ya vienen suavizados.
-    // Rumbo sobre el eje vertical local (+ = morro a la izquierda) y luego inclinación sobre el
-    // eje de avance (+ = arriba hacia la derecha; el +X local es la izquierda de la bici).
-    // Dirección visual: la rueda delantera y el manillar giran con la dirección, suavizados.
-    const steerTarget = frontSteerAngle(rider.steer, rider.grounded, this.rp);
+    const t = rider.tricks;
+    // Dirección visual: la rueda delantera y el manillar giran con la dirección y, en el whip,
+    // hacia el lado del whip. Suavizados.
+    const steerTarget = frontSteerAngle(rider.steer, rider.grounded, this.rp) + t.barOffset;
     this.steerVisual = snap
       ? steerTarget
       : this.steerVisual + (steerTarget - this.steerVisual) * (1 - Math.exp(-this.rp.frontSteerRate * dt));
     this.front.quaternion.setFromAxisAngle(this.steerAxis, this.steerVisual * DEG);
 
-    const t = rider.tricks;
-    this.trickEuler.set(0, t.yawOffset * DEG, t.rollOffset * DEG);
-    this.trick.quaternion.setFromEuler(this.trickEuler);
+    // Trucos (solo visual, los ángulos ya vienen suavizados). Whip: la trasera se abre en arco
+    // alrededor de la rueda delantera (eje vertical local, + = morro a la izquierda) y la bici se
+    // inclina sobre su eje largo (+ = arriba hacia la derecha; el +X local es su izquierda).
+    // Tabletop: inclinación sobre la cadera. No-hander: brazos arriba desde los hombros.
+    this.whipYaw.rotation.y = t.whipYawOffset * DEG;
+    this.whipRoll.rotation.z = t.whipRollOffset * DEG;
+    this.trick.rotation.z = t.tabletopRollOffset * DEG;
     this.arms.rotation.x = -this.rp.noHanderArmAngle * DEG * t.noHander;
   }
 }

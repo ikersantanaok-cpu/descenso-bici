@@ -44,9 +44,12 @@ function approach(current: number, target: number, maxDelta: number): number {
   return Math.max(current - maxDelta, target);
 }
 
-/** Lleva `cur` hacia `target`: hacia fuera en trickInTime y de vuelta a 0 en trickOutTime. */
-function drive(cur: number, target: number, dt: number, p: TrickParams): number {
-  const inRate = 1 / Math.max(p.trickInTime, 1e-3);
+/** Tope de seguridad del giro del whip: nunca llega a dar la vuelta, ni subiendo el parámetro. */
+export const WHIP_YAW_LIMIT = 120;
+
+/** Lleva `cur` hacia `target`: hacia fuera en `inTime` y de vuelta a 0 en trickOutTime. */
+function drive(cur: number, target: number, dt: number, p: TrickParams, inTime = p.trickInTime): number {
+  const inRate = 1 / Math.max(inTime, 1e-3);
   const outRate = 1 / Math.max(p.trickOutTime, 1e-3);
   if (target === 0 || (cur !== 0 && Math.sign(cur) !== Math.sign(target))) return approach(cur, 0, outRate * dt);
   return approach(cur, target, inRate * dt);
@@ -57,6 +60,8 @@ export class Tricks {
   whip = 0;
   tabletop = 0;
   noHander = 0;
+  /** Fracción más alta del whip en este salto (para los puntos), de 0 a 1. */
+  whipPeak = 0;
   /** Tecla del whip y del tabletop pulsada ahora mismo en el aire. */
   whipHeld = false;
   tabletopHeld = false;
@@ -88,11 +93,13 @@ export class Tricks {
     const handsIn = airborne && input.noHander ? 1 : 0;
     this.whipHeld = whipIn !== 0;
     this.tabletopHeld = tableIn === 1;
-    this.whip = drive(this.whip, whipIn, dt, this.p);
+    // El whip sube suave con el tiempo que mantienes la flecha, en whipRiseTime, hasta el tope.
+    this.whip = drive(this.whip, whipIn, dt, this.p, this.p.whipRiseTime);
     this.tabletop = drive(this.tabletop, tableIn, dt, this.p);
     this.noHander = drive(this.noHander, handsIn, dt, this.p);
     if (airborne) {
       if (whipIn !== 0) this.held.whip += dt;
+      this.whipPeak = Math.max(this.whipPeak, this.whipFraction);
       if (tableIn) this.held.tabletop += dt;
       if (handsIn) this.held.noHander += dt;
     }
@@ -103,29 +110,48 @@ export class Tricks {
     return TRICK_NAMES.filter((n) => this.held[n] >= this.p.trickMinHold);
   }
 
-  /** Puntos del salto actual: puntos por segundo de cada truco × tiempo mantenido. */
+  /**
+   * Puntos del salto actual. Whip: whipPoints por un whip a tope, en proporción al ángulo máximo
+   * alcanzado. Tabletop y no-hander: puntos por segundo × tiempo mantenido.
+   */
   get jumpPoints(): number {
-    const rate: Record<TrickName, number> = {
-      whip: this.p.whipPoints,
-      tabletop: this.p.tabletopPoints,
-      noHander: this.p.noHanderPoints,
+    const pts: Record<TrickName, number> = {
+      whip: this.p.whipPoints * this.whipPeak,
+      tabletop: this.p.tabletopPoints * this.held.tabletop,
+      noHander: this.p.noHanderPoints * this.held.noHander,
     };
-    let pts = 0;
-    for (const n of this.names) pts += rate[n] * this.held[n];
-    return Math.round(pts);
+    let sum = 0;
+    for (const n of this.names) sum += pts[n];
+    return Math.round(sum);
   }
 
-  /** Giro visual de la bici sobre su eje vertical, en grados (+ = morro a la izquierda). */
+  /**
+   * Whip, en grados (+ 0 evita devolver -0). Con → la trasera se abre hacia la derecha alrededor
+   * de la rueda delantera, así que el morro queda a la izquierda de la línea de vuelo (+). La bici
+   * se inclina hacia el lado contrario a ese giro (a la derecha, +) y el manillar gira hacia el
+   * lado del whip (a la derecha, -). Con ← todo al revés.
+   */
+  get whipYawOffset(): number {
+    return Math.sign(this.whip) * this.whipFraction * Math.min(this.p.whipMaxYaw, WHIP_YAW_LIMIT) + 0;
+  }
+  get whipRollOffset(): number {
+    return Math.sign(this.whip) * this.whipFraction * this.p.whipRoll + 0;
+  }
+  get barOffset(): number {
+    return -Math.sign(this.whip) * this.whipFraction * this.p.whipBarAngle + 0;
+  }
+  get tabletopRollOffset(): number {
+    return this.tabletopFraction * this.p.tabletopRoll;
+  }
+
+  /** Giro visual total de la bici sobre su eje vertical, en grados (+ = morro a la izquierda). */
   get yawOffset(): number {
-    // (+ 0 evita devolver -0)
-    return -Math.sign(this.whip) * smooth(clamp(Math.abs(this.whip), 0, 1)) * this.p.whipYaw + 0;
+    return this.whipYawOffset;
   }
 
-  /** Inclinación lateral visual de la bici, en grados (+ = la parte de arriba hacia la derecha). */
+  /** Inclinación lateral visual total, en grados (+ = la parte de arriba hacia la derecha). */
   get rollOffset(): number {
-    const w = Math.sign(this.whip) * smooth(clamp(Math.abs(this.whip), 0, 1)) * this.p.whipRoll;
-    const t = smooth(clamp(this.tabletop, 0, 1)) * this.p.tabletopRoll;
-    return w + t + 0;
+    return this.whipRollOffset + this.tabletopRollOffset + 0;
   }
 
   /** Fracción del máximo a la que está el whip y el tabletop (lo que se ve), de 0 a 1. */
@@ -164,5 +190,6 @@ export class Tricks {
 
   private clearHeld(): void {
     for (const n of TRICK_NAMES) this.held[n] = 0;
+    this.whipPeak = 0;
   }
 }
