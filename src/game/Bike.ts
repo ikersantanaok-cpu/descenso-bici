@@ -58,6 +58,34 @@ function approach(current: number, target: number, maxDelta: number): number {
   return Math.max(current - maxDelta, target);
 }
 
+/**
+ * Orientación del suelo vista desde una bici con rumbo `yaw`, a partir de su normal local `n`
+ * (rad): cabeceo = pendiente del plano del suelo en la dirección del rumbo (+ = sube), lateral =
+ * inclinación de lado que deja la bici perpendicular al suelo (+ = parte de arriba hacia la
+ * derecha). Con rumbo, ese cabeceo y ese lateral, el "arriba" de la bici es exactamente n.
+ */
+export function groundAttitude(n: Vec3, yaw: number): { pitch: number; roll: number } {
+  const sy = Math.sin(yaw);
+  const cy = Math.cos(yaw);
+  const pitch = Math.atan(-(n.x * sy + n.z * cy) / Math.max(1e-6, n.y));
+  const sp = Math.sin(pitch);
+  const cp = Math.cos(pitch);
+  // Derecha (-cos yaw, 0, sin yaw) y arriba sin inclinación lateral, con ese cabeceo.
+  const rn = -cy * n.x + sy * n.z;
+  const un = -sy * sp * n.x + cp * n.y - cy * sp * n.z;
+  return { pitch, roll: Math.atan2(rn, un) };
+}
+
+/**
+ * Errores de cabeceo y lateral del cuerpo de la bici respecto a la normal local del suelo (rad):
+ * cuerpo menos suelo. Cabeceo + = morro arriba; lateral + = la parte de arriba de la bici más a la
+ * derecha que la normal (una bici vertical en un suelo que sube hacia su derecha da lateral +).
+ */
+export function attitudeErrors(n: Vec3, yaw: number, pitch: number, roll: number): { pitch: number; roll: number } {
+  const g = groundAttitude(n, yaw);
+  return { pitch: wrapAngle(pitch - g.pitch), roll: wrapAngle(roll - g.roll) };
+}
+
 /** Ángulo equivalente en [-π, π). */
 export function wrapAngle(a: number): number {
   const t = (a + Math.PI) % (2 * Math.PI);
@@ -100,6 +128,12 @@ export class Bike {
   /** Orientación del cuerpo de la bici: en el aire es independiente de la trayectoria. */
   bodyYaw = 0;
   bodyPitch = 0;
+  /**
+   * Inclinación lateral del cuerpo en el aire (rad, + = parte de arriba hacia la derecha). Sale con
+   * la del suelo al despegar y se va a la del punto donde va a caer (airRollAutoLevel). En el suelo
+   * la bici va perpendicular al suelo y esto vale 0.
+   */
+  bodyRoll = 0;
   /** Radianes girados sobre el eje vertical en el salto actual (para el 360 del H6). */
   airSpin = 0;
   /**
@@ -123,6 +157,7 @@ export class Bike {
   private jumpBufferTimer = 0;
   private bufferedJump = false;
   private takeoffNormal: Vec3 = { x: 0, y: 1, z: 0 };
+  private takeoffRoll = 0;
   /**
    * Teclas que ya estaban pulsadas al despegar: no actúan en el aire hasta que se sueltan.
    * Así, venir con W o girando con A/D no te pone de morro ni te hace girar sin querer.
@@ -176,6 +211,7 @@ export class Bike {
     this.crashed = null;
     this.bodyYaw = yaw;
     this.bodyPitch = 0;
+    this.bodyRoll = this.takeoffRoll = 0;
     this.airSpin = 0;
     this.slideYaw = 0;
     this.recoverTimer = this.recoverTime = this.recoverLoss = this.slideRate = 0;
@@ -208,6 +244,7 @@ export class Bike {
     const turn =
       (p.turnRate / (1 + this.speed * p.turnSpeedFalloff)) * Math.min(1, this.speed / p.turnMinSpeed);
     this.yaw -= this.steer * turn * dt;
+    this.yaw += this.bermTurn(g) * dt;
     const dx = Math.sin(this.yaw);
     const dz = Math.cos(this.yaw);
 
@@ -259,6 +296,27 @@ export class Bike {
     this.bodyYaw = this.yaw + this.slideYaw;
     this.bodyPitch = Math.atan(prof.slope);
     this.updateGroundFrame(Math.sin(this.bodyYaw), Math.cos(this.bodyYaw));
+  }
+
+  /**
+   * Bermas que sujetan: la inclinación lateral del suelo tuerce el rumbo hacia el lado bajo, que en
+   * una berma es el interior de la curva. Es el giro de una curva peraltada ideal, ω = g·tan(θ)/v,
+   * por `grip`: a la velocidad de diseño de la berma (v² = g·R·tan θ) y con grip 1, la berma te lleva
+   * sola. Más rápido, empuja menos de lo que pide la curva y hay que girar; más despacio, cierra la
+   * curva. Por debajo de bermMinSpeed se apaga hacia 0 (parado no gira). Devuelve rad/s (+ = izquierda).
+   */
+  bermTurn(g = this.p.gravity * this.p.gravityScale): number {
+    const p = this.p;
+    if (p.grip <= 0 || this.speed <= 0) return 0;
+    // Derecha del rumbo: (-cos yaw, sin yaw). Pendiente + = el suelo sube hacia la derecha.
+    const side = profileAlong(this.ground, this.x, this.z, -Math.cos(this.yaw), Math.sin(this.yaw), p.curvatureSampleStep);
+    const dead = Math.tan(p.bermMinBank * DEG);
+    const tan = Math.sign(side.slope) * Math.max(0, Math.abs(side.slope) - dead);
+    if (tan === 0) return 0;
+    const v = this.speed;
+    const vMin = Math.max(p.bermMinSpeed, 0.1);
+    // Sube a la derecha → gira a la izquierda (rumbo sube).
+    return (p.grip * g * tan * v) / Math.max(v * v, vMin * vMin);
   }
 
   /** Derrape tras un sucio: la pérdida de velocidad se reparte en el tiempo y el cuerpo se alinea. */
@@ -314,6 +372,8 @@ export class Bike {
     this.airSpin = 0;
     this.bodyYaw = this.yaw;
     this.bodyPitch = Math.atan(slope);
+    // Sale inclinada como el suelo (en una berma, tumbada hacia dentro).
+    this.bodyRoll = this.takeoffRoll = groundAttitude(n, this.yaw).roll;
     // Coyote time: si despegas de una cresta sin pulsar, aún tienes un margen para saltar.
     this.coyoteTimer = crest && !jump ? p.coyoteTime : 0;
     this.jumpBufferTimer = 0;
@@ -385,6 +445,13 @@ export class Bike {
       }
       this.bodyPitch += wrapAngle(target - this.bodyPitch) * (1 - Math.exp(-p.airAutoLevel * dt));
     }
+    // Inclinación lateral: pasa de la del despegue a la del suelo donde va a caer, igual que el
+    // cabeceo. Así aterrizar en una berma peraltada no es sucio solo por el peralte.
+    if (landing) {
+      const w = this.airTime / Math.max(1e-3, this.airTime + landing.t);
+      const target = this.takeoffRoll + wrapAngle(landing.roll - this.takeoffRoll) * w;
+      this.bodyRoll += wrapAngle(target - this.bodyRoll) * (1 - Math.exp(-p.airRollAutoLevel * dt));
+    }
     const dyaw = this.airYawVel * dt;
     this.bodyYaw += dyaw;
     this.airSpin += dyaw;
@@ -416,10 +483,11 @@ export class Bike {
   }
 
   /**
-   * Predice dónde toca el suelo la parábola actual: segundos hasta tocar y pendiente del suelo
-   * ahí (en grados de cabeceo, a lo largo del rumbo de la bici). null si no toca en 4 s.
+   * Predice dónde toca el suelo la parábola actual: segundos hasta tocar, pendiente del suelo ahí
+   * (cabeceo en rad, a lo largo del rumbo de la bici) y la inclinación lateral que casa con ese
+   * suelo (rad, ver groundAttitude). null si no toca en 4 s.
    */
-  predictLanding(): { t: number; x: number; z: number; pitch: number } | null {
+  predictLanding(): { t: number; x: number; z: number; pitch: number; roll: number } | null {
     const g = this.p.gravity * this.p.gravityScale;
     const h = 1 / 60;
     let prevT = 0;
@@ -442,7 +510,8 @@ export class Bike {
           Math.cos(this.bodyYaw),
           this.p.curvatureSampleStep,
         );
-        return { t: tl, x: lx, z: lz, pitch: Math.atan(prof.slope) };
+        const n = groundNormal(this.ground, lx, lz, this.p.curvatureSampleStep);
+        return { t: tl, x: lx, z: lz, pitch: Math.atan(prof.slope), roll: groundAttitude(n, this.bodyYaw).roll };
       }
       prevT = t;
       prevGap = gap;
@@ -461,16 +530,12 @@ export class Bike {
 
     const travelYaw = Math.hypot(this.vx, this.vz) > 0.5 ? Math.atan2(this.vx, this.vz) : this.bodyYaw;
     const yawError = wrapAngle(this.bodyYaw - travelYaw);
-    const fx = Math.sin(this.bodyYaw);
-    const fz = Math.cos(this.bodyYaw);
-    const bodyProf = profileAlong(this.ground, this.x, this.z, fx, fz, p.curvatureSampleStep);
-    const pitchError = wrapAngle(this.bodyPitch - Math.atan(bodyProf.slope));
-    // Lateral (+ = la parte de arriba de la bici hacia la derecha, respecto al suelo): en el aire
-    // la bici va sin inclinación lateral, así que es la pendiente del suelo hacia su lado derecho,
-    // (-cos yaw, 0, sin yaw). Si el suelo sube hacia la derecha, la bici queda "caída" a la derecha.
-    const sideProf = profileAlong(this.ground, this.x, this.z, -fz, fx, p.curvatureSampleStep);
-    const rollError = Math.atan(sideProf.slope);
+    // Cabeceo y lateral se miden contra la normal local del suelo, no contra el plano horizontal:
+    // en una berma, una bici inclinada como el peralte tiene 0 de error lateral.
     const n = groundNormal(this.ground, this.x, this.z, p.curvatureSampleStep);
+    const att = attitudeErrors(n, this.bodyYaw, this.bodyPitch, this.bodyRoll);
+    const pitchError = att.pitch;
+    const rollError = att.roll;
     const impact = -(this.vx * n.x + this.vy * n.y + this.vz * n.z);
 
     // Lo que quede de un whip o tabletop ya soltado cuenta como error lateral y de rumbo, sin
@@ -523,6 +588,7 @@ export class Bike {
     const along = (this.vx * dx + this.vz * dz) * cos + this.vy * sin;
     this.speed = clamp(along, 0, p.maxSpeed);
     this.bodyPitch = Math.atan(prof.slope);
+    this.bodyRoll = 0;
 
     // Sucio: la bici sigue con el cuerpo torcido y se alinea con la velocidad en landRealignTime,
     // perdiendo speedLoss repartido en ese tiempo. Limpio: se alinea al momento, como antes.
@@ -564,11 +630,14 @@ export class Bike {
     const sp = Math.sin(this.bodyPitch);
     const sy = Math.sin(this.bodyYaw);
     const cy = Math.cos(this.bodyYaw);
+    const cr = Math.cos(this.bodyRoll);
+    const sr = Math.sin(this.bodyRoll);
     this.forward.x = sy * cp;
     this.forward.y = sp;
     this.forward.z = cy * cp;
-    this.up.x = -sy * sp;
-    this.up.y = cp;
-    this.up.z = -cy * sp;
+    // Arriba sin inclinación lateral, girado bodyRoll hacia la derecha (-cos yaw, 0, sin yaw).
+    this.up.x = -sy * sp * cr - cy * sr;
+    this.up.y = cp * cr;
+    this.up.z = -cy * sp * cr + sy * sr;
   }
 }

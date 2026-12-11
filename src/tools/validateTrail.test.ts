@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import testTrail from '../trails/test.json';
 import type { TrailDef } from '../world/TrailBuilder';
+import { params } from '../game/params';
 import { validateTrail } from './validateTrail';
 
 /** Recta de 160 m hacia +Z con pendiente `grade`. */
@@ -20,7 +21,7 @@ const straight = (grade: number, over: Partial<TrailDef> = {}): TrailDef => ({
 const turn = (r: number, angle: number): TrailDef => {
   const pts: [number, number, number][] = [
     [0, 0, 0],
-    [0, -2, 30],
+    [0, -1.8, 30],
   ];
   let s = 30;
   for (let a = 0; a <= 90; a += 15) {
@@ -37,8 +38,8 @@ const turn = (r: number, angle: number): TrailDef => {
   };
 };
 
-const failing = (def: TrailDef) =>
-  validateTrail(def)
+const failing = (def: TrailDef, p = params) =>
+  validateTrail(def, p)
     .checks.filter((c) => !c.ok)
     .map((c) => c.name);
 
@@ -76,12 +77,25 @@ describe('validador de trails', () => {
     expect(bad.some((n) => n.startsWith('table'))).toBe(true);
   });
 
-  it('una berma amplia pasa y una con un peralte que pide más velocidad de la que la bici puede girar no', () => {
+  it('una berma amplia pasa y una de 60° en radio 10 m no (escalones y saltitos dentro)', () => {
     const wide = failing(turn(20, 22));
     expect(wide).toEqual([]);
-    // 60° en radio 10 m: velocidad de diseño ~12 m/s, y a esa velocidad la bici gira en ~13 m.
-    const fast = failing(turn(10, 60));
-    expect(fast.some((n) => n.startsWith('berma'))).toBe(true);
+    const steep = failing(turn(10, 60));
+    expect(steep.some((n) => n.startsWith('berma'))).toBe(true);
+  });
+
+  it('las bermas sujetan: con grip 0 la bici se sale por el exterior, con grip 1 no', () => {
+    // 35° en radio ~10 m: diseño ~8,2 m/s; a 1,5× con la dirección al 50 % solo la sujeta el peralte.
+    expect(failing(turn(12, 35))).toEqual([]);
+    const r = validateTrail(turn(12, 35), { ...params, grip: 0 });
+    const berm = r.checks.find((c) => c.name.startsWith('berma'))!;
+    expect(berm.ok).toBe(false);
+    expect(berm.detail).toMatch(/por el exterior/);
+  });
+
+  it('con grip 0 las bermas del trail de prueba no pasan', () => {
+    const bad = failing(testTrail as TrailDef, { ...params, grip: 0 });
+    expect(bad.filter((n) => n.startsWith('berma')).length).toBe(2);
   });
 
   it('detecta escalones en una curva muy cerrada con un peralte que entra de golpe', () => {

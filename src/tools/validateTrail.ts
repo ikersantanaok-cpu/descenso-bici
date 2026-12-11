@@ -1,4 +1,4 @@
-import { Bike, NO_INPUT, wrapAngle, type BikeInput } from '../game/Bike';
+import { Bike, NO_INPUT, wrapAngle } from '../game/Bike';
 import { params as defaultParams, type BikeParams } from '../game/params';
 import { LIP_TAKEOFF_TOLERANCE } from '../world/Jumps';
 import { buildTrail, type BermDef, type PlacedObstacle, type Trail, type TrailDef } from '../world/TrailBuilder';
@@ -204,54 +204,115 @@ function dirtyAxes(bike: Bike): string {
   return `cabeceo ${fmt(l.pitchError)}°, lateral ${fmt(l.rollError)}°, rumbo ${fmt(l.yawError)}°`;
 }
 
+/** Se entra en cada berma a estas fracciones de su velocidad de diseño, sin frenar. */
+export const BERM_ENTRY_FACTORS = [0.8, 1, 1.5];
 /**
- * La Bike sigue el eje a la velocidad de diseño de la berma y no debe salirse del ancho
- * ni aterrizar sucio (un saltito dentro de una berma muy peraltada cae con mucho error lateral).
+ * En las bermas el jugador simulado no gira a fondo: como mucho este tanto de dirección. Así la
+ * comprobación mide que el peralte sujete, no que la dirección sola dé para la curva.
+ */
+export const BERM_MAX_STEER = 0.5;
+/** A la salida, la velocidad no puede quedar por debajo de esta fracción de la de rodar recto. */
+export const BERM_KEEP_SPEED = 0.95;
+
+export interface BermRun {
+  vIn: number;
+  vOut: number;
+  /** Velocidad de la misma bici rodando recto el mismo recorrido con la misma bajada. */
+  vRef: number;
+  /** m que se sale por el exterior y por el interior (0 si no). */
+  outer: number;
+  inner: number;
+  reason: string;
+}
+
+/** Recorre una berma como un jugador: sigue el eje con la dirección (como mucho maxSteer), sin frenar. */
+export function rideBerm(trail: Trail, ground: GridGround, o: PlacedObstacle, v: number, p: BikeParams, maxSteer = 1): BermRun {
+  const bike = new Bike(ground, p);
+  const start = trail.pose(Math.max(1, o.s0 - 10));
+  bike.reset(start.x, start.z, start.yaw, v);
+  // Peralte + = lado derecho alto = exterior a la derecha, donde el lateral d es positivo.
+  const outerSign = Math.sign(trail.sample(trail.bank, (o.s0 + o.s1) / 2)) || 1;
+  const run: BermRun = { vIn: NaN, vOut: NaN, vRef: NaN, outer: 0, inner: 0, reason: '' };
+  let hIn = 0;
+  let dist = 0;
+  for (let i = 0; i < 30 / DT; i++) {
+    const f = follow(trail, bike, Math.max(3, bike.totalSpeed * 0.4));
+    if (!f) {
+      run.reason = 'se aleja del camino';
+      break;
+    }
+    if (f.s >= o.s0 && Number.isNaN(run.vIn)) {
+      run.vIn = bike.speed;
+      hIn = bike.y;
+    }
+    if (f.s > o.s1) {
+      run.vOut = bike.speed;
+      break;
+    }
+    if (f.s >= o.s0 && bike.grounded) {
+      const over = Math.abs(f.d) - trail.sample(trail.width, f.s) / 2;
+      if (Math.sign(f.d) === outerSign) run.outer = Math.max(run.outer, over);
+      else run.inner = Math.max(run.inner, over);
+    }
+    const landings = bike.landings;
+    bike.step(DT, { ...NO_INPUT, steer: Math.max(-maxSteer, Math.min(maxSteer, f.steer)) });
+    if (!Number.isNaN(run.vIn)) dist += bike.totalSpeed * DT;
+    if (bike.crashed) {
+      run.reason = 'se cae';
+      break;
+    }
+    if (bike.landings !== landings && bike.lastLanding?.zone === 'sucio') {
+      run.reason = `aterriza sucio (${dirtyAxes(bike)})`;
+      break;
+    }
+  }
+  if (!run.reason && Number.isNaN(run.vOut)) run.reason = 'no sale de la berma';
+  if (run.reason) return run;
+
+  // Referencia: rodar recto en una rampa con la misma bajada media y el mismo recorrido.
+  const grade = (hIn - bike.y) / Math.max(1, dist);
+  const ref = new Bike({ height: (_x, z) => -grade * z }, p);
+  ref.reset(0, 0, 0, run.vIn);
+  for (let d = 0; d < dist && ref.speed > 0.05; ) {
+    ref.step(DT, NO_INPUT);
+    d += ref.speed * DT;
+  }
+  run.vRef = ref.speed;
+  return run;
+}
+
+/**
+ * Bermas que sujetan: la Bike entra a 0,8, 1 y 1,5 veces la velocidad de diseño, sin frenar,
+ * siguiendo el eje con la dirección al 50 % como mucho. Falla si se sale del ancho (sobre todo por el
+ * exterior), si se cae o aterriza sucio, o si sale más lenta que rodando recto (frena como un derrape).
+ * Con grip 0 (el peralte no cuenta) las bermas del trail de prueba se salen por el exterior a 1,5×.
  */
 function checkBerm(trail: Trail, ground: GridGround, o: PlacedObstacle, p: BikeParams): Check {
   const def = o.def as BermDef;
   const { v, radius } = bermDesignSpeed(trail, o, p);
-  const bike = new Bike(ground, p);
-  const from = Math.max(1, o.s0 - 10);
-  const start = trail.pose(from);
-  bike.reset(start.x, start.z, start.yaw, v);
-  let worst = 0;
-  let worstAt = o.s0;
-  let reason = '';
-  for (let i = 0; i < 30 / DT; i++) {
-    const f = follow(trail, bike, Math.max(3, bike.speed * 0.4));
-    if (!f) {
-      reason = 'se aleja del camino';
-      break;
+  const parts: string[] = [];
+  let ok = true;
+  for (const k of BERM_ENTRY_FACTORS) {
+    const r = rideBerm(trail, ground, o, Math.max(3, k * v), p, BERM_MAX_STEER);
+    if (r.reason) {
+      ok = false;
+      parts.push(`a ${fmt(k * v)} m/s ${r.reason}`);
+      continue;
     }
-    if (f.s > o.s1 + 3) break;
-    if (f.s >= o.s0) {
-      const over = Math.abs(f.d) - trail.sample(trail.width, f.s) / 2;
-      if (over > worst) {
-        worst = over;
-        worstAt = f.s;
-      }
-    }
-    // Mantener la velocidad de diseño: frenar si se pasa.
-    const input: BikeInput = { ...NO_INPUT, steer: f.steer, back: bike.speed > v + 0.3 };
-    const landings = bike.landings;
-    bike.step(DT, input);
-    if (bike.crashed) {
-      reason = 'se cae';
-      break;
-    }
-    if (bike.landings !== landings && bike.lastLanding?.zone === 'sucio') {
-      reason = `aterriza sucio (${dirtyAxes(bike)})`;
-      break;
-    }
+    const keep = r.vOut / Math.max(0.1, r.vRef);
+    let txt = `${fmt(r.vIn)}→${fmt(r.vOut)} m/s`;
+    if (r.outer > 0) txt += `, se sale ${fmt(r.outer, 2)} m por el exterior`;
+    if (r.inner > 0) txt += `, se sale ${fmt(r.inner, 2)} m por el interior`;
+    if (keep < BERM_KEEP_SPEED) txt += ` (frena: ${fmt(keep * 100, 0)} % de rodar recto)`;
+    if (r.outer > 0 || r.inner > 0 || keep < BERM_KEEP_SPEED) ok = false;
+    parts.push(txt);
   }
-  const ok = worst <= 0 && reason === '';
   return {
     name: `berma en t ${fmt(def.t, 3)}`,
     ok,
     detail:
-      `${def.angle}°, radio mínimo ${fmt(radius)} m, velocidad de diseño ${fmt(v)} m/s: ` +
-      (reason ? reason : ok ? 'la pasa sin salirse' : `se sale ${fmt(worst, 2)} m del borde en t ${fmt(trail.sToT(worstAt), 3)}`),
+      `${def.angle}°, radio mínimo ${fmt(radius)} m, velocidad de diseño ${fmt(v)} m/s, grip ${fmt(p.grip, 2)}; ` +
+      `entrando a ${BERM_ENTRY_FACTORS.map((k) => fmt(k, 1)).join(' / ')} × diseño con la dirección al ${BERM_MAX_STEER * 100} %: ${parts.join('; ')}`,
   };
 }
 
