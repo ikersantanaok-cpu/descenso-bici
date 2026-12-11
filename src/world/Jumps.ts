@@ -65,6 +65,8 @@ const JUMP_MARGIN = 2;
 const MIN_ANGLE = 3 * DEG;
 const MAX_ANGLE = 40 * DEG;
 const SIM_DT = 1 / 60;
+/** m alrededor del canto en los que tiene que despegar la bici para que cuente como salto. */
+export const LIP_TAKEOFF_TOLERANCE = 1.5;
 
 interface Shape {
   /** Altura del suelo con el salto, desde el pie del labio, cada `ds`. */
@@ -257,7 +259,9 @@ export function buildTable(h: Float64Array, i0: number, ds: number, def: TableDe
     const sim = (theta: number) => {
       const sh = shape(base, ds, def, theta, landingLen, p);
       const r = simulateJump(sh.y, ds, def.designSpeed, false, p);
-      return (r ? r.landing : 0) - target(sh);
+      // Si no despega en el labio (lo rueda y salta más adelante), no vale.
+      if (!r || Math.abs(r.takeoff - sh.xLip) > LIP_TAKEOFF_TOLERANCE) return -1e3;
+      return r.landing - target(sh);
     };
     const fit = lowestAngle(sim);
     const sh = shape(base, ds, def, fit.theta, landingLen, p);

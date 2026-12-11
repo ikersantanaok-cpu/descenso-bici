@@ -45,4 +45,4 @@ Juego 3D de descenso en bici, estilo Descenders, jugable en el navegador.
 - `npm run dev`: servidor de desarrollo
 - `npm run build`: build de producción en dist/
 - `npm test`: tests con Vitest
-- `npm run validate-trails`: validador de geometría de los trails (llega en el H3)
+- `npm run validate-trails`: validador de geometría de los trails

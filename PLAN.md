@@ -448,12 +448,19 @@ Listo cuando: 10 minutos jugando en una pista de pruebas se sienten bien y nadie
 - [x] Spline desde JSON con ancho y peralte (bermas como obstáculo `{t, length, angle}`)
 - [x] Rejilla de altura fina como única fuente de suelo, y malla por chunks dibujada desde ella
 - [x] Obstáculos roller, table y berma, con saltos calculados desde distancia y velocidad
-- [ ] Validador `npm run validate-trails`
+- [x] Validador `npm run validate-trails` (`src/tools/`): continuidad, ancho, pendientes, rollers, tables simulados con la Bike en 8 fases y con/sin Espacio, bermas a su velocidad de diseño y recorrido completo
 - [ ] Editor de saltos en vivo en el panel de depuración, con exportar a JSON
 
 Decisión sobre los tables (H3): `designSpeed` es la velocidad al pie del labio, sin pulsar Espacio. El labio es un arco de radio v²/(1,5·g) más 0,6 m rectos, y el canto es un arco convexo de 3 m de radio. Con un canto vivo la bici despegaba con hasta 6° menos de lo calculado, porque mide la pendiente en ±0,25 m. Con 3 m pierde de 0,6 a 2,3°, y por debajo de ~5 m/s en el canto el table se rueda sin despegar. El ángulo sale primero de la fórmula del tiro parabólico (contra el perfil real, con la diferencia de nivel) y se afina simulando la Bike, que sale 1 o 2° por encima. Se elige el ángulo más bajo que llega al punto ideal (40 % de la bajada). Si con Espacio no cabe, la zona de aterrizaje se alarga. Con huecos de 4 m a 11-12 m/s los labios salen de 0,5 a 0,65 m: para tables de 1,2 m como los del Flow hace falta más hueco (con 8 m a 12 m/s sale 1,4 m).
 
 Decisión sobre el suelo (H3): rejilla gruesa de 2 m para todo el terreno y teselas finas de 16 × 16 m con celdas de 0,25 m donde pasa el camino. Los bordes de las teselas quedan en terreno natural, donde la fina interpola la gruesa, así que casan sin escalones. La malla va en chunks de 64 m: a 0,5 m si tienen teselas finas y a 2 m si no. En la frontera entre resoluciones el terreno es lineal entre nodos gruesos, así que no hay grietas. El trail de prueba (`src/trails/test.json`, 373 m) tarda ~1,9 s en generarse, con 32 chunks y ~276 000 triángulos de terreno. Si el Flow sale lento, en el H4 se puede quitar el color por cara o indexar la malla.
+
+Decisión sobre el validador (H3): la velocidad de diseño de una berma es la del peralte ideal en su curva más cerrada, v² = g·R·tan(ángulo). El validador lleva la Bike por el eje a esa velocidad (frenando si se pasa) y comprueba que no se sale del ancho. En el trail de prueba las dos bermas (22°, radio ~17 m, 8,1 m/s) pasan.
+
+Pendiente para el H4 (visto en el validador del H3):
+- La física de la bici no usa el peralte: la berma solo inclina el suelo. El check de bermas mide si el giro máximo de la bici a la velocidad de diseño basta para el radio. Una berma de 60° en radio 10 m pide ~12 m/s, y a esa velocidad la bici gira en ~13 m: se sale. Para que las bermas "sujeten" y den velocidad, como dice el diseño del Flow, hará falta que el peralte cuente en el giro.
+- En curvas muy cerradas (radio de pocos metros) con un peralte fuerte que entra en 2-3 m, el validador detecta escalones de más de 0,3 m en el exterior de la entrada. La curva de 180° del Flow necesita un radio amplio y una entrada de peralte larga.
+- Un table que la bici no puede saltar a su designSpeed (por ejemplo, 30 m de hueco a 6 m/s) no se da por bueno aunque la bici aterrice en la zona rodando: tiene que despegar a menos de 1,5 m del canto.
 
 Listo cuando: un JSON de prueba genera un trail jugable de principio a fin.
 
