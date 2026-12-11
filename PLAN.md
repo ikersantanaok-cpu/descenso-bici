@@ -444,12 +444,12 @@ Ajuste tras la primera prueba (H2): las teclas W/S/A/D que ya estaban pulsadas a
 
 Listo cuando: 10 minutos jugando en una pista de pruebas se sienten bien y nadie se queja del control.
 
-### H3. Generador de trails
+### H3. Generador de trails — implementado, pendiente de validar jugando
 - [x] Spline desde JSON con ancho y peralte (bermas como obstáculo `{t, length, angle}`)
 - [x] Rejilla de altura fina como única fuente de suelo, y malla por chunks dibujada desde ella
 - [x] Obstáculos roller, table y berma, con saltos calculados desde distancia y velocidad
 - [x] Validador `npm run validate-trails` (`src/tools/`): continuidad, ancho, pendientes, rollers, tables simulados con la Bike en 8 fases y con/sin Espacio, bermas a su velocidad de diseño y recorrido completo
-- [ ] Editor de saltos en vivo en el panel de depuración, con exportar a JSON
+- [x] Editor de saltos en vivo en el panel de depuración (F1, sección "Saltos"), con exportar a JSON y botón "Probar" que pone la bici en el labio a su designSpeed
 
 Decisión sobre los tables (H3): `designSpeed` es la velocidad al pie del labio, sin pulsar Espacio. El labio es un arco de radio v²/(1,5·g) más 0,6 m rectos, y el canto es un arco convexo de 3 m de radio. Con un canto vivo la bici despegaba con hasta 6° menos de lo calculado, porque mide la pendiente en ±0,25 m. Con 3 m pierde de 0,6 a 2,3°, y por debajo de ~5 m/s en el canto el table se rueda sin despegar. El ángulo sale primero de la fórmula del tiro parabólico (contra el perfil real, con la diferencia de nivel) y se afina simulando la Bike, que sale 1 o 2° por encima. Se elige el ángulo más bajo que llega al punto ideal (40 % de la bajada). Si con Espacio no cabe, la zona de aterrizaje se alarga. Con huecos de 4 m a 11-12 m/s los labios salen de 0,5 a 0,65 m: para tables de 1,2 m como los del Flow hace falta más hueco (con 8 m a 12 m/s sale 1,4 m).
 

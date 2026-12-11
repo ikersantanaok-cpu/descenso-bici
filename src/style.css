@@ -131,3 +131,24 @@ canvas {
 .debug-value {
   text-align: right;
 }
+
+/* Editor de saltos (F1) */
+.debug-note {
+  margin: 2px 0 4px;
+  color: #b9c4cf;
+  white-space: pre-line;
+}
+
+#debug .jump {
+  margin: 6px 0;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.jump-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 700;
+  margin-bottom: 2px;
+}

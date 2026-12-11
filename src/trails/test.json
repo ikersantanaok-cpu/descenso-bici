@@ -40,12 +40,6 @@
     { "type": "table", "t": 0.702, "designSpeed": 12, "gap": 5, "landingLength": 10 }
   ],
   "checkpoints": [0.33, 0.66],
-  "outOfBounds": {
-    "maxDistance": 8
-  },
-  "targetTimes": {
-    "gold": 32,
-    "silver": 36,
-    "bronze": 42
-  }
+  "outOfBounds": { "maxDistance": 8 },
+  "targetTimes": { "gold": 32, "silver": 36, "bronze": 42 }
 }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import './style.css';
 import { DebugPanel } from './debug/DebugPanel';
+import { JumpEditor } from './debug/JumpEditor';
 import { Bike, type BikeInput } from './game/Bike';
 import { CameraRig } from './game/CameraRig';
 import { Input } from './game/Input';
@@ -101,15 +102,15 @@ const model = new BikeModel();
 scene.add(model.group);
 const rig = new CameraRig(camera, ground);
 const input = new Input();
-new DebugPanel({ Física: params, Cámara: cameraParams, Render: renderParams });
+const panel = new DebugPanel({ Física: params, Cámara: cameraParams, Render: renderParams });
 
 const prev = { x: 0, y: 0, z: 0 };
 const renderPos = { x: 0, y: 0, z: 0 };
 let seenLandings = 0;
 
-function resetBike(): void {
-  const start = startPose();
-  bike.reset(start.x, start.z, start.yaw);
+/** Lleva la bici a la salida, o a la pose dada (con velocidad) para probar un salto. */
+function resetBike(pose = startPose(), speed = 0): void {
+  bike.reset(pose.x, pose.z, pose.yaw, speed);
   input.releaseAll(); // por si alguna tecla se quedó marcada como pulsada
   prev.x = bike.x;
   prev.y = bike.y;
@@ -119,6 +120,18 @@ function resetBike(): void {
   rig.update(0, bike, Math.sin(bike.yaw), Math.cos(bike.yaw), 0, true);
 }
 resetBike();
+
+// Editor de saltos en el panel F1 (solo con un trail cargado).
+if (world) {
+  const w = world;
+  new JumpEditor(panel, w, testTrail as TrailDef, {
+    rebuilt: () => {
+      // Si la bici iba por el suelo, se recoloca sobre el suelo nuevo con su rumbo y velocidad.
+      if (bike.grounded && !bike.crashed) resetBike({ x: bike.x, z: bike.z, yaw: bike.yaw }, bike.speed);
+    },
+    tryJump: (s, speed) => resetBike(w.trail.pose(s), speed),
+  });
+}
 
 // Solo en desarrollo: acceso desde la consola para depurar (no entra en el build).
 if (import.meta.env.DEV) Object.assign(window, { __game: { bike, resetBike, params, cameraParams, world } });

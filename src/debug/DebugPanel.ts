@@ -47,6 +47,13 @@ const RANGES: Record<string, [number, number, number]> = {
   shakeDecay: [1, 20, 0.5],
   modelAlignRate: [1, 40, 0.5],
   crouchDepth: [0, 0.5, 0.01],
+  airYawAutoLevel: [0, 6, 0.1],
+  airYawAssistAngle: [0, 90, 1],
+  // Editor de saltos
+  t: [0, 1, 0.001],
+  designSpeed: [4, 25, 0.1],
+  gap: [1, 20, 0.1],
+  landingLength: [4, 30, 0.1],
 };
 
 const UNUSED = new Set(['grip']);
@@ -106,7 +113,23 @@ export class DebugPanel {
     this.el.hidden = !this.el.hidden;
   }
 
-  private button(text: string, onClick: () => void): HTMLButtonElement {
+  /** Sección plegable extra al final del panel (por ejemplo, el editor de saltos). */
+  addSection(name: string): HTMLDetailsElement {
+    const section = document.createElement('details');
+    section.open = true;
+    const summary = document.createElement('summary');
+    summary.textContent = name;
+    section.append(summary);
+    this.el.append(section);
+    return section;
+  }
+
+  /** Slider para obj[key]. `onCommit` se llama al soltarlo (no en cada movimiento). */
+  slider(obj: NumRecord, key: string, onCommit: () => void): HTMLElement {
+    return this.row(obj, key, onCommit);
+  }
+
+  button(text: string, onClick: () => void): HTMLButtonElement {
     const b = document.createElement('button');
     b.textContent = text;
     b.addEventListener('click', () => {
@@ -116,7 +139,7 @@ export class DebugPanel {
     return b;
   }
 
-  private row(obj: NumRecord, key: string): HTMLElement {
+  private row(obj: NumRecord, key: string, onCommit?: () => void): HTMLElement {
     const [min, max, step] = rangeFor(key, obj[key]);
     const dec = decimals(step);
     const row = document.createElement('label');
@@ -135,13 +158,20 @@ export class DebugPanel {
       value.textContent = obj[key].toFixed(dec);
     };
     show();
+    let dirty = false;
     input.addEventListener('input', () => {
       obj[key] = parseFloat(input.value);
+      dirty = true;
       show();
     });
-    // Al soltar el slider, el teclado vuelve al juego.
-    input.addEventListener('change', () => input.blur());
-    input.addEventListener('pointerup', () => input.blur());
+    // Al soltar el slider, el teclado vuelve al juego y se avisa una sola vez del cambio.
+    const commit = () => {
+      input.blur();
+      if (dirty && onCommit) onCommit();
+      dirty = false;
+    };
+    input.addEventListener('change', commit);
+    input.addEventListener('pointerup', commit);
     this.refreshers.push(() => {
       input.value = String(obj[key]);
       show();
