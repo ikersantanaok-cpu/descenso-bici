@@ -418,15 +418,15 @@ Publicación:
 ## Estado actual y siguiente paso
 
 - H0, H1, H2 y H3: hechos (H2 y H3 validados por Iker).
-- H4 en curso, en 3 piezas con un commit cada una, en la rama `h4-flow`:
+- H4: hecho y validado por Iker, fusionado en `main`. Trail 1 Flow, dificultad fácil; tiempos de medalla 70 / 78 / 88 s, aún provisionales. Se hizo en 3 piezas:
   - Pieza 1, bermas que sujetan (física): hecha y probada por Iker ("las bermas se sienten bien").
   - Pieza 2, trail Flow (geometría y obstáculos): hecha. 834 m hasta la meta, 9 bermas variadas (suaves de 20-25°, marcadas de 35-42°, una S y una de 180°), rollers, 5 tables y un double; dos bermas acaban directas en un salto o en los rollers. Vallas, carteles, arco de salida y de meta. Se carga por defecto; `?pista=h3` y `?pista=pruebas` siguen disponibles.
-  - Pieza 3, la carrera: hecha, pendiente de que Iker la pruebe. Espera en la salida hasta W o Espacio, cronómetro, checkpoints por progreso, fuera de límites, meta con medalla y pantalla de resultado, R y mantener R, reaparición rodando a `respawnSpeed` y drop-in de salida. Parámetros en F1, grupo Carrera.
-- Después del H4: 3 piezas de pulido visual (4 luz y color, 5 sensación de velocidad, 6 relieve del entorno), cuando Iker diga "sigue".
+  - Pieza 3, la carrera: hecha y probada por Iker. Espera en la salida hasta W o Espacio, cronómetro, checkpoints por progreso, fuera de límites, meta con medalla y pantalla de resultado, R y mantener R, reaparición rodando a `respawnSpeed` y drop-in de salida. Parámetros en F1, grupo Carrera.
+- Pulido visual en la rama `pulido-visual`: 3 piezas (4 luz y color, 5 sensación de velocidad, 6 relieve del entorno), en curso.
 - H6: solo los trucos básicos adelantados (whip, tabletop, no-hander, con choque si aterrizas con whip o tabletop pulsado).
 - H5 y H7 a H11: sin empezar.
 
-Siguiente paso: que Iker haga una carrera completa del Flow (salida con W o Espacio, caerse y reaparecer, salirse de pista, R y mantener R, meta y repetir) y ajuste `respawnSpeed` y `startSpeed` en F1. Con su "sigue", piezas 4, 5 y 6.
+Siguiente paso: piezas 4, 5 y 6 del pulido visual en la rama `pulido-visual`.
 
 ## Hitos como checklist
 
@@ -491,7 +491,7 @@ Pendiente para el H4 (visto en el validador del H3):
 
 Listo cuando: un JSON de prueba genera un trail jugable de principio a fin.
 
-### H4. Trail 1 completo — hecho, pendiente de que Iker lo pruebe (piezas 1, 2 y 3)
+### H4. Trail 1 completo ✅ hecho (validado por Iker): Flow, dificultad fácil; medallas 70 / 78 / 88 s, provisionales
 - [x] Pieza 1: bermas que sujetan (física, panel F1 y validador)
 - [x] Pieza 2: tramos del trail Flow construidos (`src/trails/flow.json`, camino por tramos)
 - [x] Árboles, vallas, carteles, salida y meta con InstancedMesh
