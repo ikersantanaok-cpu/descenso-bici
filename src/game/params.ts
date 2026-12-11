@@ -39,7 +39,17 @@ export const params = {
   airAutoLevel: 1.5, // 1/s, sin W/S la bici se alinea sola con la trayectoria
   airYawAutoLevel: 2, // 1/s, sin A/D el rumbo se endereza solo hacia la trayectoria
   airYawAssistAngle: 45, // grados: solo se endereza solo si va torcido menos que esto
-  crashAngle: 35, // grados de margen al aterrizar (cabeceo y rumbo)
+
+  // Zonas de aterrizaje (grados). Hasta "Clean" es limpio; entre "Clean" y "Crash", sucio
+  // (pierdes velocidad y te deslizas, sin reinicio); por encima de "Crash", caída.
+  landCleanPitch: 30, // cabeceo respecto a la pendiente
+  landCleanRoll: 30, // inclinación lateral respecto al suelo
+  landCleanYaw: 35, // rumbo de la bici respecto a su velocidad horizontal
+  landCrashPitch: 70,
+  landCrashRoll: 70,
+  landCrashYaw: 110, // más que esto es aterrizar de espaldas
+  landDirtySpeedLoss: 0.4, // fracción de velocidad perdida en un sucio justo al borde de la caída
+  landRealignTime: 0.3, // s que tarda la bici en alinearse con la velocidad tras un sucio (derrape)
 };
 
 export type BikeParams = typeof params;

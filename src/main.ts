@@ -181,8 +181,13 @@ function updateHud(): void {
     `${(bike.totalSpeed * 3.6).toFixed(0).padStart(3)} km/h   ${state}`,
     t ? `despegue: ${t.cause} a ${(t.speed * 3.6).toFixed(0)} km/h` : '',
     l
-      ? `aterrizaje: ${l.airTime.toFixed(2)} s, cabeceo ${l.pitchError.toFixed(0)}°, rumbo ${l.yawError.toFixed(0)}°` +
-        (l.crash ? ` → caída (${l.crash})` : '')
+      ? `aterrizaje: ${l.airTime.toFixed(2)} s, cabeceo ${l.pitchError.toFixed(0)}°, lateral ${l.rollError.toFixed(0)}°, ` +
+        `rumbo ${l.yawError.toFixed(0)}° → ` +
+        (l.crash
+          ? `caída (${l.crash})`
+          : l.zone === 'sucio'
+            ? `sucio, −${(l.speedLoss * 100).toFixed(0)} % velocidad`
+            : 'limpio')
       : '',
     world ? `trail: t ${progress()}` : 'pista de pruebas',
     `${fps} fps`,

@@ -282,14 +282,14 @@ describe('control en el aire y aterrizaje', () => {
   it('con S mantenida todo el salto (morro arriba) se cae por cabeceo', () => {
     const bike = airJump(() => ({ ...NO_INPUT, back: true }));
     expect(bike.crashed).toBe('cabeceo');
-    expect(Math.abs(bike.lastLanding!.pitchError)).toBeGreaterThan(params.crashAngle);
+    expect(Math.abs(bike.lastLanding!.pitchError)).toBeGreaterThan(params.landCrashPitch);
   });
 
   it('con W mantenida todo el salto (morro abajo) se cae por cabeceo', () => {
     const bike = airJump(() => ({ ...NO_INPUT, forward: true }));
     expect(bike.crashed).toBe('cabeceo');
     // 1,6 s de W gira más de media vuelta, así que el ángulo puede salir "por el otro lado".
-    expect(Math.abs(bike.lastLanding!.pitchError)).toBeGreaterThan(params.crashAngle);
+    expect(Math.abs(bike.lastLanding!.pitchError)).toBeGreaterThan(params.landCrashPitch);
   });
 
   it('la predicción de aterrizaje coincide con el aterrizaje real', () => {
@@ -324,7 +324,7 @@ describe('control en el aire y aterrizaje', () => {
   it('un 360° completo aterriza limpio', () => {
     const bike = airJump((b) => ({ ...NO_INPUT, steer: Math.abs(b.airSpin) < 2 * Math.PI ? 1 : 0 }));
     expect(bike.crashed).toBeNull();
-    expect(Math.abs(bike.lastLanding!.yawError)).toBeLessThan(params.crashAngle);
+    expect(Math.abs(bike.lastLanding!.yawError)).toBeLessThan(params.landCleanYaw);
   });
 
   it('girada menos de 35° aterriza y se endereza hacia la dirección de avance', () => {

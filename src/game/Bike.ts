@@ -1,4 +1,5 @@
 import { groundNormal, profileAlong, type HeightField, type Vec3 } from '../world/Ground';
+import { landingZone, NO_ERRORS, type LandingAxis, type LandingErrors, type LandingZone } from './Landing';
 import { params as defaultParams, type BikeParams } from './params';
 
 /** Lo que la bici necesita del teclado en un paso de física. */
@@ -18,7 +19,7 @@ export interface BikeInput {
 export const NO_INPUT: BikeInput = { steer: 0, forward: false, back: false, crouch: false, jump: false };
 
 export type TakeoffCause = 'cresta' | 'salto' | 'cresta+salto';
-export type CrashReason = 'cabeceo' | 'rumbo';
+export type CrashReason = LandingAxis;
 
 export interface TakeoffInfo {
   cause: TakeoffCause;
@@ -35,6 +36,13 @@ export interface LandingInfo {
   pitchError: number;
   /** Grados entre el rumbo de la bici y la dirección de avance. */
   yawError: number;
+  /** Grados de inclinación lateral de la bici respecto al suelo. */
+  rollError: number;
+  zone: LandingZone;
+  /** 0 en limpio, hasta 1 en el borde de la caída. */
+  severity: number;
+  /** Fracción de velocidad perdida (sucio). */
+  speedLoss: number;
   crash: CrashReason | null;
 }
 
@@ -88,6 +96,11 @@ export class Bike {
   bodyPitch = 0;
   /** Radianes girados sobre el eje vertical en el salto actual (para el 360 del H6). */
   airSpin = 0;
+  /**
+   * Tras un aterrizaje sucio: rumbo del cuerpo menos rumbo de avance (rad). Vuelve a 0 en
+   * landRealignTime mientras la velocidad lateral se amortigua (derrape corto).
+   */
+  slideYaw = 0;
 
   /** Orientación para el modelo 3D: hacia dónde mira y qué es "arriba". */
   readonly forward: Vec3 = { x: 0, y: 0, z: 1 };
@@ -111,6 +124,11 @@ export class Bike {
   private lockForward = false;
   private lockBack = false;
   private lockSteer = 0;
+  /** Derrape tras un sucio: tiempo que queda, duración total, pérdida total y rapidez del giro. */
+  private recoverTimer = 0;
+  private recoverTime = 0;
+  private recoverLoss = 0;
+  private slideRate = 0;
 
   constructor(
     readonly ground: HeightField,
@@ -146,6 +164,8 @@ export class Bike {
     this.bodyYaw = yaw;
     this.bodyPitch = 0;
     this.airSpin = 0;
+    this.slideYaw = 0;
+    this.recoverTimer = this.recoverTime = this.recoverLoss = this.slideRate = 0;
     this.lastTakeoff = null;
     this.lastLanding = null;
     this.lastAirTime = 0;
@@ -200,6 +220,7 @@ export class Bike {
       }
     }
     this.speed = clamp(this.speed + a * dt, 0, p.maxSpeed);
+    this.stepRecover(dt);
 
     // Despegue físico: en una cresta, si v²·κ > g·cos(pendiente) el suelo cae más rápido
     // de lo que la gravedad puede curvar la trayectoria, y la bici lo deja.
@@ -219,9 +240,27 @@ export class Bike {
     this.vx = dx * horizontal;
     this.vy = this.speed * sin;
     this.vz = dz * horizontal;
-    this.bodyYaw = this.yaw;
+    this.bodyYaw = this.yaw + this.slideYaw;
     this.bodyPitch = Math.atan(prof.slope);
-    this.updateGroundFrame(dx, dz);
+    this.updateGroundFrame(Math.sin(this.bodyYaw), Math.cos(this.bodyYaw));
+  }
+
+  /** Derrape tras un sucio: la pérdida de velocidad se reparte en el tiempo y el cuerpo se alinea. */
+  private stepRecover(dt: number): void {
+    if (this.recoverTimer <= 0) return;
+    const h = Math.min(dt, this.recoverTimer);
+    this.speed *= Math.pow(1 - this.recoverLoss, h / this.recoverTime);
+    this.slideYaw = approach(this.slideYaw, 0, this.slideRate * h);
+    this.recoverTimer -= h;
+    if (this.recoverTimer <= 1e-9) {
+      this.recoverTimer = 0;
+      this.slideYaw = 0;
+    }
+  }
+
+  /** Lo que queda del derrape se aplica de golpe (al despegar otra vez). */
+  private finishRecover(): void {
+    if (this.recoverTimer > 0) this.stepRecover(this.recoverTimer);
   }
 
   private takeoff(
@@ -235,6 +274,7 @@ export class Bike {
     input: BikeInput,
   ): void {
     const p = this.p;
+    this.finishRecover();
     this.lockForward = input.forward;
     this.lockBack = input.back;
     this.lockSteer = Math.sign(input.steer);
@@ -380,9 +420,17 @@ export class Bike {
   }
 
   /**
-   * Fin del vuelo. Se compara el cabeceo de la bici con la pendiente del suelo y su rumbo con la
-   * dirección de avance: si alguno pasa de crashAngle, caída. Si no, la bici se endereza hacia la
-   * dirección de avance y la velocidad se proyecta sobre el suelo.
+   * Restos de un truco (whip, tabletop) que aún no ha vuelto a 0, en grados. Cuentan como error
+   * de rumbo y lateral al aterrizar, pero nunca llevan a caída.
+   */
+  protected trickResidue(): LandingErrors {
+    return NO_ERRORS;
+  }
+
+  /**
+   * Fin del vuelo. Se miden tres errores (cabeceo, lateral y rumbo) y se clasifica el aterrizaje
+   * en limpio, sucio o caída (ver Landing.ts). En limpio y sucio la bici sigue hacia donde va su
+   * velocidad; en sucio pierde velocidad y el cuerpo se alinea en landRealignTime (derrape corto).
    */
   private land(h: number): void {
     const p = this.p;
@@ -390,21 +438,23 @@ export class Bike {
 
     const travelYaw = Math.hypot(this.vx, this.vz) > 0.5 ? Math.atan2(this.vx, this.vz) : this.bodyYaw;
     const yawError = wrapAngle(this.bodyYaw - travelYaw);
-    const bodyProf = profileAlong(
-      this.ground,
-      this.x,
-      this.z,
-      Math.sin(this.bodyYaw),
-      Math.cos(this.bodyYaw),
-      p.curvatureSampleStep,
-    );
+    const fx = Math.sin(this.bodyYaw);
+    const fz = Math.cos(this.bodyYaw);
+    const bodyProf = profileAlong(this.ground, this.x, this.z, fx, fz, p.curvatureSampleStep);
     const pitchError = wrapAngle(this.bodyPitch - Math.atan(bodyProf.slope));
+    // Lateral: en el aire la bici va sin inclinación lateral, así que el error es la inclinación
+    // del suelo hacia el lado derecho de la bici, (-cos yaw, 0, sin yaw).
+    const sideProf = profileAlong(this.ground, this.x, this.z, -fz, fx, p.curvatureSampleStep);
+    const rollError = -Math.atan(sideProf.slope);
     const n = groundNormal(this.ground, this.x, this.z, p.curvatureSampleStep);
     const impact = -(this.vx * n.x + this.vy * n.y + this.vz * n.z);
 
-    const limit = p.crashAngle * DEG;
-    const crash: CrashReason | null =
-      Math.abs(pitchError) > limit ? 'cabeceo' : Math.abs(yawError) > limit ? 'rumbo' : null;
+    const res = landingZone(
+      { pitch: pitchError / DEG, roll: rollError / DEG, yaw: yawError / DEG },
+      p,
+      this.trickResidue(),
+    );
+    const crash: CrashReason | null = res.zone === 'caida' ? res.axis : null;
 
     this.lastAirTime = this.airTime;
     this.lastLanding = {
@@ -412,6 +462,10 @@ export class Bike {
       impact,
       pitchError: pitchError / DEG,
       yawError: yawError / DEG,
+      rollError: rollError / DEG,
+      zone: res.zone,
+      severity: res.severity,
+      speedLoss: res.speedLoss,
       crash,
     };
     this.landings++;
@@ -435,13 +489,28 @@ export class Bike {
     const sin = prof.slope * cos;
     const along = (this.vx * dx + this.vz * dz) * cos + this.vy * sin;
     this.speed = clamp(along, 0, p.maxSpeed);
-    this.bodyYaw = travelYaw;
     this.bodyPitch = Math.atan(prof.slope);
+
+    // Sucio: la bici sigue con el cuerpo torcido y se alinea con la velocidad en landRealignTime,
+    // perdiendo speedLoss repartido en ese tiempo. Limpio: se alinea al momento, como antes.
+    this.slideYaw = 0;
+    this.recoverTimer = 0;
+    if (res.zone === 'sucio') {
+      if (p.landRealignTime > 0) {
+        this.slideYaw = yawError;
+        this.recoverTime = this.recoverTimer = p.landRealignTime;
+        this.recoverLoss = res.speedLoss;
+        this.slideRate = Math.abs(yawError) / p.landRealignTime;
+      } else {
+        this.speed *= 1 - res.speedLoss;
+      }
+    }
+    this.bodyYaw = travelYaw + this.slideYaw;
 
     // Buffer: si pulsaste Espacio justo antes de tocar, sale el salto en el siguiente paso.
     this.bufferedJump = this.jumpBufferTimer > 0;
     this.jumpBufferTimer = 0;
-    this.updateGroundFrame(dx, dz);
+    this.updateGroundFrame(Math.sin(this.bodyYaw), Math.cos(this.bodyYaw));
   }
 
   private updateGroundFrame(dx: number, dz: number): void {

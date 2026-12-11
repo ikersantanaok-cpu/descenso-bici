@@ -146,6 +146,7 @@ function checkTable(trail: Trail, ground: GridGround, o: PlacedObstacle, p: Bike
     let lo = Infinity;
     let hi = -Infinity;
     let crashes = 0;
+    let dirty = 0;
     let offLip = 0;
     for (let k = 0; k < 8; k++) {
       const bike = new Bike(ground, p);
@@ -164,6 +165,7 @@ function checkTable(trail: Trail, ground: GridGround, o: PlacedObstacle, p: Bike
         } else if (air && bike.grounded) {
           landed = trail.project(bike.x, bike.z, 10)?.s ?? NaN;
           if (bike.crashed) crashes++;
+          else if (bike.lastLanding?.zone === 'sucio') dirty++;
           break;
         }
       }
@@ -176,10 +178,11 @@ function checkTable(trail: Trail, ground: GridGround, o: PlacedObstacle, p: Bike
       hi = Math.max(hi, landed);
     }
     const inside = lo >= info.landingStart && hi <= info.landingEnd;
-    ok = ok && inside && crashes === 0 && offLip === 0;
+    ok = ok && inside && crashes === 0 && dirty === 0 && offLip === 0;
     results.push(
       `${jump ? 'con Espacio' : 'sin Espacio'} aterriza en ${fmt(lo)}–${fmt(hi)} m` +
         (crashes ? `, ${crashes} caídas` : '') +
+        (dirty ? `, ${dirty} aterrizajes sucios` : '') +
         (offLip ? `, ${offLip} de 8 no despegan en el labio` : ''),
     );
   }
@@ -195,7 +198,16 @@ function checkTable(trail: Trail, ground: GridGround, o: PlacedObstacle, p: Bike
   };
 }
 
-/** La Bike sigue el eje a la velocidad de diseño de la berma y no debe salirse del ancho. */
+/** Errores del último aterrizaje, para explicar un sucio. */
+function dirtyAxes(bike: Bike): string {
+  const l = bike.lastLanding!;
+  return `cabeceo ${fmt(l.pitchError)}°, lateral ${fmt(l.rollError)}°, rumbo ${fmt(l.yawError)}°`;
+}
+
+/**
+ * La Bike sigue el eje a la velocidad de diseño de la berma y no debe salirse del ancho
+ * ni aterrizar sucio (un saltito dentro de una berma muy peraltada cae con mucho error lateral).
+ */
 function checkBerm(trail: Trail, ground: GridGround, o: PlacedObstacle, p: BikeParams): Check {
   const def = o.def as BermDef;
   const { v, radius } = bermDesignSpeed(trail, o, p);
@@ -222,9 +234,14 @@ function checkBerm(trail: Trail, ground: GridGround, o: PlacedObstacle, p: BikeP
     }
     // Mantener la velocidad de diseño: frenar si se pasa.
     const input: BikeInput = { ...NO_INPUT, steer: f.steer, back: bike.speed > v + 0.3 };
+    const landings = bike.landings;
     bike.step(DT, input);
     if (bike.crashed) {
       reason = 'se cae';
+      break;
+    }
+    if (bike.landings !== landings && bike.lastLanding?.zone === 'sucio') {
+      reason = `aterriza sucio (${dirtyAxes(bike)})`;
       break;
     }
   }
@@ -275,11 +292,16 @@ function checkFullRun(trail: Trail, ground: GridGround, p: BikeParams): Check {
     // Velocidad objetivo: la más baja de los obstáculos de los próximos 25 m o el que estás pasando.
     let target = Infinity;
     for (const l of limits) if (s < l.s1 && s > l.s0 - 25) target = Math.min(target, l.v);
+    const landings = bike.landings;
     bike.step(DT, { ...NO_INPUT, steer: f.steer, back: bike.speed > target + 0.2 });
     time += DT;
     maxSpeed = Math.max(maxSpeed, bike.totalSpeed);
     if (bike.crashed) {
       reason = `se cae en t ${fmt(trail.sToT(s), 3)} (${bike.crashed})`;
+      break;
+    }
+    if (bike.landings !== landings && bike.lastLanding?.zone === 'sucio') {
+      reason = `aterriza sucio en t ${fmt(trail.sToT(s), 3)} (${dirtyAxes(bike)})`;
       break;
     }
     if (bike.grounded && bike.speed < 0.05 && time > 5) {
