@@ -83,6 +83,7 @@ export const trickParams = {
   airBonusMax: 2, // tope del multiplicador por aire
   combo2: 1.5, // multiplicador con 2 trucos distintos en el mismo salto
   combo3: 2, // multiplicador con 3 o más
+  trickTextTime: 1.5, // s que se ve el aviso de puntos cobrados o perdidos al aterrizar
   trickDirtyFactor: 0.5, // parte de los puntos que se queda en un aterrizaje sucio
   trickCrashFraction: 0.5, // whip o tabletop aún pulsado al tocar suelo y torcido más que esto del máximo: caída
 };

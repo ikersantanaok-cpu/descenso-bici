@@ -81,3 +81,22 @@ describe('pantalla de resultados', () => {
     expect(v.note).toMatch(/lleno/);
   });
 });
+
+describe('pantalla de resultados con los puntos del H6', () => {
+  it('muestra el total de trucos de la run con separador de miles y marca el récord de puntos', () => {
+    const v = buildResultView({
+      time: 80,
+      medal: null,
+      score: 1250,
+      prevBestTime: 78,
+      prevBestScore: 900,
+      newBestTime: false,
+      newBestScore: true,
+      hadGhost: true,
+      warning: null,
+    });
+    expect(v.score).toBe('Trucos: 1.250 puntos');
+    expect(v.scoreRecord).toBe(true);
+    expect(v.bests).toBe('Récord 1:18.00 · Mejor puntuación 1.250');
+  });
+});

@@ -101,6 +101,7 @@ const RANGES: Record<string, [number, number, number]> = {
   airBonusMax: [1, 5, 0.05],
   combo2: [1, 4, 0.05],
   combo3: [1, 6, 0.05],
+  trickTextTime: [0.3, 5, 0.1],
   trickDirtyFactor: [0, 1, 0.05],
   trickCrashFraction: [0, 1, 0.05],
   landCleanPitch: [0, 90, 1],

@@ -3,6 +3,7 @@
  * resultados. Lógica pura (sin DOM): main.ts solo pinta lo que sale de aquí.
  */
 import { formatTime, type Medal, type TargetTimes } from './Race';
+import { formatPoints } from './trickHud';
 
 export const MEDAL_LABEL: Record<Medal, string> = { oro: 'Oro', plata: 'Plata', bronce: 'Bronce' };
 
@@ -76,7 +77,7 @@ export interface ResultView {
   note: string;
 }
 
-const pts = (n: number) => `${n} ${n === 1 ? 'punto' : 'puntos'}`;
+const pts = (n: number) => `${formatPoints(n)} ${n === 1 ? 'punto' : 'puntos'}`;
 
 export function buildResultView(r: ResultInput): ResultView {
   const diff = diffAgainst(r.time, r.prevBestTime);
@@ -85,7 +86,7 @@ export function buildResultView(r: ResultInput): ResultView {
   const bestScore = r.newBestScore ? r.score : r.prevBestScore;
   const bests = [
     bestTime !== null ? `Récord ${formatTime(bestTime)}` : '',
-    bestScore !== null ? `Mejor puntuación ${bestScore}` : '',
+    bestScore !== null ? `Mejor puntuación ${formatPoints(bestScore)}` : '',
   ].filter(Boolean);
   const notes: string[] = [];
   if (r.prevBestTime === null && r.newBestTime) notes.push('Primera run: ya tienes fantasma para la próxima');
