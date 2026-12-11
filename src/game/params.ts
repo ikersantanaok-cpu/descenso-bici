@@ -93,6 +93,11 @@ export const cameraParams = {
 export const renderParams = {
   modelAlignRate: 14, // 1/s, suavizado de la inclinación del modelo con el suelo
   crouchDepth: 0.18, // m que baja el piloto al agacharse
+  // Dirección en el suelo (solo visual)
+  leanFromSteer: 22, // grados que se inclina la bici con A/D a fondo
+  leanFullSpeed: 5, // m/s desde los que la inclinación es completa (parada no se inclina)
+  frontWheelSteerAngle: 25, // grados máximos de giro de la rueda delantera y el manillar
+  frontSteerRate: 14, // 1/s, suavizado del giro de la rueda delantera
   // Pose del piloto en el aire (solo visual)
   airTuckDepth: 0.22, // m que se encoge el piloto tras despegar
   airExtendHeight: 0.06, // m que se estira antes de aterrizar

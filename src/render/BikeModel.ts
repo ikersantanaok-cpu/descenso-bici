@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { renderParams } from '../game/params';
 import type { Vec3 } from '../world/Ground';
+import { frontSteerAngle, groundLean } from './bikePose';
 import { poseTarget, riderDrop, stepPose } from './riderPose';
 
 /** Lo que el modelo necesita saber del piloto en cada frame. */
@@ -10,6 +11,9 @@ export interface RiderState {
   grounded: boolean;
   /** s hasta tocar suelo (en el aire), o null. */
   timeToLand: number | null;
+  /** Dirección suavizada de -1 (izquierda) a 1 (derecha) y velocidad sobre el suelo (m/s). */
+  steer: number;
+  speed: number;
   /** Trucos: desplazamiento visual en grados y no-hander de 0 a 1. */
   tricks: { yawOffset: number; rollOffset: number; noHander: number };
 }
@@ -82,6 +86,12 @@ export class BikeModel {
   /** Brazos, con el origen en los hombros (no-hander). */
   private readonly arms = new THREE.Group();
   private readonly trickEuler = new THREE.Euler(0, 0, 0, 'YZX');
+  /** Rueda delantera, horquilla y manillar, con el origen arriba de la pipa de dirección. */
+  private readonly front = new THREE.Group();
+  private readonly steerAxis = new THREE.Vector3(0, 1, 0);
+  private readonly leanQ = new THREE.Quaternion();
+  private readonly fwdAxis = new THREE.Vector3(0, 0, 1);
+  private steerVisual = 0;
   private readonly basis = new THREE.Matrix4();
   private readonly target = new THREE.Quaternion();
   private readonly f = new THREE.Vector3();
@@ -113,6 +123,7 @@ export class BikeModel {
     const bikeParts = new Map<Part, THREE.BufferGeometry[]>();
     const riderParts = new Map<Part, THREE.BufferGeometry[]>();
     const armParts = new Map<Part, THREE.BufferGeometry[]>();
+    const frontParts = new Map<Part, THREE.BufferGeometry[]>();
     let parts = bikeParts;
     const put = (part: Part, geo: THREE.BufferGeometry) => {
       const g = geo.index ? geo.toNonIndexed() : geo;
@@ -172,6 +183,8 @@ export class BikeModel {
     const seatTop: V = [0, 0.84, -0.14];
 
     for (const axle of [rearAxle, frontAxle]) {
+      // La rueda delantera va en el grupo de la dirección.
+      parts = axle === frontAxle ? frontParts : bikeParts;
       // Cubierta gorda, llanta y buje
       const tire = new THREE.TorusGeometry(wheelR - 0.045, 0.055, 5, 14);
       tire.rotateY(Math.PI / 2);
@@ -188,6 +201,7 @@ export class BikeModel {
     }
 
     // Cuadro
+    parts = bikeParts;
     tube('frame', headTop, seatTop, 0.035); // tubo superior
     tube('frame', [0, 0.86, 0.43], bb, 0.045); // tubo diagonal
     tube('frame', bb, seatTop, 0.035); // tubo del sillín
@@ -200,7 +214,9 @@ export class BikeModel {
     tube('metal', [0, 0.52, 0.12], [0, 0.72, -0.16], 0.03);
     at('black', new THREE.CylinderGeometry(0.045, 0.045, 0.12, 6), [0, 0.6, 0.0], 0.96);
 
-    // Horquilla doble pletina: botellas oscuras y barras metálicas
+    // Horquilla doble pletina: botellas oscuras y barras metálicas. Horquilla, potencia y
+    // manillar van con la rueda delantera en el grupo de la dirección.
+    parts = frontParts;
     for (const x of [-0.07, 0.07]) {
       tube('metal', [x, 1.0, 0.4], [x, 0.7, 0.48], 0.022);
       tube('wheels', [x, 0.72, 0.475], [x, frontAxle[1], frontAxle[2]], 0.03);
@@ -214,6 +230,8 @@ export class BikeModel {
     bar('black', [0, 1.0, 0.4], [0, barY, barZ], 0.05);
     tube('black', [-0.38, barY, barZ], [0.38, barY, barZ], 0.014);
     for (const x of [-1, 1]) tube('black', [x * 0.3, barY, barZ], [x * 0.4, barY, barZ], 0.022);
+
+    parts = bikeParts;
 
     // Sillín bajo de descenso
     tube('black', seatTop, [0, 0.9, -0.16], 0.015);
@@ -297,6 +315,14 @@ export class BikeModel {
     // group (posición y orientación) → trick (pivote de whip y tabletop, a la altura de la cadera)
     // → body (bici y piloto). Los brazos giran desde los hombros.
     build(this.body, bikeParts);
+    // Dirección: gira sobre el eje de la pipa (de la parte baja a la alta), con pivote arriba.
+    const frontInner = new THREE.Group();
+    build(frontInner, frontParts);
+    frontInner.position.set(-headTop[0], -headTop[1], -headTop[2]);
+    this.front.position.set(headTop[0], headTop[1], headTop[2]);
+    this.steerAxis.copy(v(headTop).sub(v(headLow)).normalize());
+    this.front.add(frontInner);
+    this.body.add(this.front);
     build(this.rider, riderParts);
     const armsInner = new THREE.Group();
     build(armsInner, armParts);
@@ -324,6 +350,9 @@ export class BikeModel {
     this.r.crossVectors(this.u, this.f);
     this.basis.makeBasis(this.r, this.u, this.f);
     this.target.setFromRotationMatrix(this.basis);
+    // Inclinación al girar en el suelo: rota "arriba" sobre el eje de avance local (+ = derecha).
+    this.leanQ.setFromAxisAngle(this.fwdAxis, groundLean(rider.steer, rider.speed, rider.grounded, this.rp) * DEG);
+    this.target.multiply(this.leanQ);
 
     if (snap) this.group.quaternion.copy(this.target);
     else this.group.quaternion.slerp(this.target, 1 - Math.exp(-this.rp.modelAlignRate * dt));
@@ -342,6 +371,13 @@ export class BikeModel {
     // no-hander levanta los brazos desde los hombros. Los ángulos ya vienen suavizados.
     // Rumbo sobre el eje vertical local (+ = morro a la izquierda) y luego inclinación sobre el
     // eje de avance (+ = arriba hacia la derecha; el +X local es la izquierda de la bici).
+    // Dirección visual: la rueda delantera y el manillar giran con la dirección, suavizados.
+    const steerTarget = frontSteerAngle(rider.steer, rider.grounded, this.rp);
+    this.steerVisual = snap
+      ? steerTarget
+      : this.steerVisual + (steerTarget - this.steerVisual) * (1 - Math.exp(-this.rp.frontSteerRate * dt));
+    this.front.quaternion.setFromAxisAngle(this.steerAxis, this.steerVisual * DEG);
+
     const t = rider.tricks;
     this.trickEuler.set(0, t.yawOffset * DEG, t.rollOffset * DEG);
     this.trick.quaternion.setFromEuler(this.trickEuler);
