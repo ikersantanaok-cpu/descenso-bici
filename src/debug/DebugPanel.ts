@@ -1,0 +1,181 @@
+/**
+ * Panel de depuración (F1): un slider por cada parámetro numérico, editable en vivo.
+ * Los objetos de parámetros se modifican tal cual, así que la física y la cámara los
+ * leen en el siguiente frame. HTML puro, sin librerías.
+ */
+type NumRecord = Record<string, number>;
+
+/** [mín, máx, paso] de los parámetros conocidos. El resto se calcula a partir del valor. */
+const RANGES: Record<string, [number, number, number]> = {
+  gravity: [1, 20, 0.01],
+  gravityScale: [0, 3, 0.05],
+  maxSpeed: [5, 40, 0.5],
+  rollingResistance: [0, 1, 0.01],
+  airDrag: [0, 0.02, 0.0005],
+  brakeForce: [0, 20, 0.5],
+  turnRate: [0.2, 5, 0.05],
+  turnSpeedFalloff: [0, 0.3, 0.005],
+  turnMinSpeed: [0, 5, 0.1],
+  steerRamp: [0, 0.6, 0.01],
+  grip: [0, 2, 0.05],
+  crouchDragFactor: [0.2, 1, 0.05],
+  pumpForce: [0, 3, 0.05],
+  pumpWindow: [2, 20, 0.5],
+  curvatureSampleStep: [0.1, 1, 0.05],
+  jumpImpulse: [0, 10, 0.1],
+  coyoteTime: [0, 0.3, 0.01],
+  jumpBuffer: [0, 0.3, 0.01],
+  airControl: [0, 3, 0.05],
+  airPitchRate: [0, 6, 0.1],
+  airYawRate: [0, 10, 0.1],
+  airAutoLevel: [0, 6, 0.1],
+  crashAngle: [5, 90, 1],
+  distance: [1, 10, 0.1],
+  height: [0.5, 5, 0.1],
+  lookAhead: [0, 15, 0.5],
+  lookHeight: [0, 3, 0.1],
+  followLateral: [1, 20, 0.5],
+  followVertical: [1, 20, 0.5],
+  groundClearance: [0.1, 2, 0.05],
+  fovMin: [40, 100, 1],
+  fovMax: [40, 120, 1],
+  fovSpeedMin: [0, 20, 0.5],
+  fovSpeedMax: [5, 40, 0.5],
+  fovRate: [0.5, 10, 0.1],
+  shakeImpactMin: [0, 15, 0.5],
+  shakePerImpact: [0, 0.1, 0.005],
+  shakeDecay: [1, 20, 0.5],
+  modelAlignRate: [1, 40, 0.5],
+  crouchDepth: [0, 0.5, 0.01],
+};
+
+const UNUSED = new Set(['grip']);
+
+function rangeFor(key: string, value: number): [number, number, number] {
+  if (RANGES[key]) return RANGES[key];
+  const max = Math.max(1, Math.abs(value) * 3);
+  return [0, max, max / 200];
+}
+
+function decimals(step: number): number {
+  const s = String(step);
+  return s.includes('.') ? s.split('.')[1].length : 0;
+}
+
+export class DebugPanel {
+  readonly el = document.createElement('div');
+  private readonly defaults = new Map<string, NumRecord>();
+  private readonly refreshers: (() => void)[] = [];
+
+  constructor(private readonly groups: Record<string, NumRecord>) {
+    this.el.id = 'debug';
+    this.el.hidden = true;
+
+    const header = document.createElement('div');
+    header.className = 'debug-header';
+    const title = document.createElement('strong');
+    title.textContent = 'Depuración (F1)';
+    const copy = this.button('Copiar valores', () => this.copy(copy));
+    const reset = this.button('Restaurar', () => this.restore());
+    header.append(title, copy, reset);
+    this.el.append(header);
+
+    for (const [name, obj] of Object.entries(groups)) {
+      this.defaults.set(name, { ...obj });
+      const section = document.createElement('details');
+      section.open = true;
+      const summary = document.createElement('summary');
+      summary.textContent = name;
+      section.append(summary);
+      for (const key of Object.keys(obj)) {
+        if (typeof obj[key] === 'number') section.append(this.row(obj, key));
+      }
+      this.el.append(section);
+    }
+
+    document.body.append(this.el);
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'F1') {
+        e.preventDefault(); // que el navegador no abra su ayuda
+        this.toggle();
+      }
+    });
+  }
+
+  toggle(): void {
+    this.el.hidden = !this.el.hidden;
+  }
+
+  private button(text: string, onClick: () => void): HTMLButtonElement {
+    const b = document.createElement('button');
+    b.textContent = text;
+    b.addEventListener('click', () => {
+      onClick();
+      b.blur(); // devolver el teclado al juego
+    });
+    return b;
+  }
+
+  private row(obj: NumRecord, key: string): HTMLElement {
+    const [min, max, step] = rangeFor(key, obj[key]);
+    const dec = decimals(step);
+    const row = document.createElement('label');
+    row.className = 'debug-row';
+    const name = document.createElement('span');
+    name.textContent = UNUSED.has(key) ? `${key} (sin uso)` : key;
+    const input = document.createElement('input');
+    input.type = 'range';
+    input.min = String(min);
+    input.max = String(Math.max(max, obj[key]));
+    input.step = String(step);
+    input.value = String(obj[key]);
+    const value = document.createElement('span');
+    value.className = 'debug-value';
+    const show = () => {
+      value.textContent = obj[key].toFixed(dec);
+    };
+    show();
+    input.addEventListener('input', () => {
+      obj[key] = parseFloat(input.value);
+      show();
+    });
+    // Al soltar el slider, el teclado vuelve al juego.
+    input.addEventListener('change', () => input.blur());
+    input.addEventListener('pointerup', () => input.blur());
+    this.refreshers.push(() => {
+      input.value = String(obj[key]);
+      show();
+    });
+    row.append(name, input, value);
+    return row;
+  }
+
+  private restore(): void {
+    for (const [name, obj] of Object.entries(this.groups)) Object.assign(obj, this.defaults.get(name));
+    for (const r of this.refreshers) r();
+  }
+
+  /** Copia los valores actuales listos para pegar en src/game/params.ts. */
+  private copy(btn: HTMLButtonElement): void {
+    const names: Record<string, string> = { Física: 'params', Cámara: 'cameraParams', Render: 'renderParams' };
+    const text = Object.entries(this.groups)
+      .map(([name, obj]) => {
+        const body = Object.entries(obj)
+          .map(([k, v]) => `  ${k}: ${v},`)
+          .join('\n');
+        return `export const ${names[name] ?? name} = {\n${body}\n};`;
+      })
+      .join('\n\n');
+    const done = (msg: string) => {
+      btn.textContent = msg;
+      setTimeout(() => (btn.textContent = 'Copiar valores'), 1500);
+    };
+    navigator.clipboard?.writeText(text).then(
+      () => done('¡Copiado!'),
+      () => {
+        console.log(text);
+        done('Mira la consola');
+      },
+    );
+  }
+}

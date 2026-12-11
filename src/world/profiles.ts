@@ -20,9 +20,19 @@ export function grade(g: number): Profile {
   return (s) => -g * s;
 }
 
-/** Cambio de pendiente a partir de `from` (deja de bajar tanto: forma un valle, no una cresta). */
-export function gradeChange(from: number, delta: number): Profile {
-  return (s) => (s > from ? delta * (s - from) : 0);
+/**
+ * Cambio de pendiente a partir de `from`, repartido de forma suave en `blend` metros.
+ * delta > 0 suaviza la bajada (forma un valle); delta < 0 la hace más fuerte (forma una cresta,
+ * así que necesita un `blend` largo para no lanzar la bici: curvatura máxima ≈ 1,5·|delta|/blend).
+ */
+export function gradeChange(from: number, delta: number, blend = 10): Profile {
+  return (s) => {
+    if (s <= from) return 0;
+    const u = (s - from) / blend;
+    if (u >= 1) return delta * (blend * 0.5 + (s - from - blend));
+    // integral de smoothstep: la pendiente pasa de 0 a delta sin esquinas
+    return delta * blend * (u * u * u - 0.5 * u * u * u * u);
+  };
 }
 
 /** Loma de coseno: altura `height`, longitud `length`, empieza en `start`. */

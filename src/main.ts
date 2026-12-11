@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import './style.css';
+import { DebugPanel } from './debug/DebugPanel';
 import { Bike, type BikeInput } from './game/Bike';
 import { CameraRig } from './game/CameraRig';
 import { Input } from './game/Input';
-import { cameraParams } from './game/params';
+import { cameraParams, params, renderParams } from './game/params';
 import { BikeModel } from './render/BikeModel';
 import { buildTrees } from './world/Props';
 import { buildTerrainMesh } from './world/TerrainMesh';
@@ -22,7 +23,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(SKY);
 scene.fog = new THREE.Fog(SKY, 45, 170);
 
-const camera = new THREE.PerspectiveCamera(cameraParams.fov, window.innerWidth / window.innerHeight, 0.1, 400);
+const camera = new THREE.PerspectiveCamera(cameraParams.fovMin, window.innerWidth / window.innerHeight, 0.1, 400);
 
 scene.add(new THREE.HemisphereLight(0xffe2bd, 0x4b5a32, 1.1));
 const sun = new THREE.DirectionalLight(0xffd29a, 2.2);
@@ -75,28 +76,58 @@ scene.add(
   }),
 );
 
-// --- Bici ---
+// --- Bici, cámara, entrada y panel ---
 const bike = new Bike(ground);
 const model = new BikeModel();
 scene.add(model.group);
 const rig = new CameraRig(camera, ground);
 const input = new Input();
+new DebugPanel({ Física: params, Cámara: cameraParams, Render: renderParams });
 
 const start = TEST_TRACK.start;
 const prev = { x: 0, y: 0, z: 0 };
 const renderPos = { x: 0, y: 0, z: 0 };
+let seenLandings = 0;
 
 function resetBike(): void {
   bike.reset(start.x, start.z, start.yaw);
+  input.releaseAll(); // por si alguna tecla se quedó marcada como pulsada
   prev.x = bike.x;
   prev.y = bike.y;
   prev.z = bike.z;
-  rig.update(0, bike, Math.sin(bike.yaw), Math.cos(bike.yaw), true);
+  seenLandings = bike.landings;
+  model.update(bike, bike.forward, bike.up, 0, false, true);
+  rig.update(0, bike, Math.sin(bike.yaw), Math.cos(bike.yaw), 0, true);
 }
 resetBike();
 
 // Solo en desarrollo: acceso desde la consola para depurar (no entra en el build).
-if (import.meta.env.DEV) Object.assign(window, { __game: { bike, resetBike } });
+if (import.meta.env.DEV) Object.assign(window, { __game: { bike, resetBike, params, cameraParams } });
+
+// --- Pausa y avisos ---
+const pauseEl = document.getElementById('pause')!;
+const flashEl = document.getElementById('flash')!;
+let paused = false;
+
+function setPaused(p: boolean): void {
+  paused = p;
+  pauseEl.hidden = !p;
+  input.releaseAll();
+  acc = 0;
+}
+input.onFocusLost(() => setPaused(true));
+pauseEl.addEventListener('click', () => setPaused(false));
+
+let flashTimer = 0;
+function flash(text: string, seconds: number): void {
+  flashEl.textContent = text;
+  flashEl.hidden = false;
+  flashTimer = seconds;
+}
+
+/** Tras una caída, la bici vuelve a la salida en menos de 0,3 s (los checkpoints llegan en el H4). */
+const CRASH_RESET_DELAY = 0.25;
+let crashTimer = 0;
 
 // --- HUD ---
 const hud = document.getElementById('hud')!;
@@ -106,9 +137,15 @@ let fps = 0;
 
 function updateHud(): void {
   const t = bike.lastTakeoff;
+  const l = bike.lastLanding;
+  const state = bike.crashed ? 'CAÍDA' : !bike.grounded ? 'AIRE' : bike.pumping ? 'PUMP' : bike.crouching ? 'agachado' : 'suelo';
   const lines = [
-    `${(bike.totalSpeed * 3.6).toFixed(0).padStart(3)} km/h   ${bike.grounded ? 'suelo' : 'AIRE'}`,
-    t ? `último despegue: ${t.cause} a ${(t.speed * 3.6).toFixed(0)} km/h, ${bike.lastAirTime.toFixed(2)} s en el aire` : '',
+    `${(bike.totalSpeed * 3.6).toFixed(0).padStart(3)} km/h   ${state}`,
+    t ? `despegue: ${t.cause} a ${(t.speed * 3.6).toFixed(0)} km/h` : '',
+    l
+      ? `aterrizaje: ${l.airTime.toFixed(2)} s, cabeceo ${l.pitchError.toFixed(0)}°, rumbo ${l.yawError.toFixed(0)}°` +
+        (l.crash ? ` → caída (${l.crash})` : '')
+      : '',
     `${fps} fps`,
   ];
   hud.textContent = lines.join('\n');
@@ -124,38 +161,61 @@ function frame(now: number): void {
   const dt = Math.min(realDt, 0.1);
   last = now;
 
-  if (input.consumePressed('reset')) resetBike();
+  if (input.consumePressed('pause')) setPaused(!paused);
+  if (!paused && input.consumePressed('reset')) resetBike();
 
-  acc += dt;
-  let steps = 0;
-  while (acc >= STEP && steps < 6) {
-    prev.x = bike.x;
-    prev.y = bike.y;
-    prev.z = bike.z;
-    const bi: BikeInput = {
-      steer: input.steer,
-      brake: input.isDown('brake'),
-      jump: input.consumePressed('jump'),
-    };
-    bike.step(STEP, bi);
-    acc -= STEP;
-    steps++;
+  if (!paused) {
+    acc += dt;
+    let steps = 0;
+    while (acc >= STEP && steps < 6) {
+      prev.x = bike.x;
+      prev.y = bike.y;
+      prev.z = bike.z;
+      const bi: BikeInput = {
+        steer: input.steer,
+        forward: input.isDown('forward'),
+        back: input.isDown('back'),
+        crouch: input.isDown('crouch'),
+        jump: input.consumePressed('jump'),
+      };
+      bike.step(STEP, bi);
+      acc -= STEP;
+      steps++;
+    }
+    if (steps === 6) acc = 0;
+
+    if (bike.landings !== seenLandings) {
+      seenLandings = bike.landings;
+      if (bike.lastLanding) rig.landingImpact(bike.lastLanding.impact);
+    }
+    if (bike.crashed) {
+      if (crashTimer === 0) flash('¡Caída!', 0.6);
+      crashTimer += dt;
+      if (crashTimer >= CRASH_RESET_DELAY) {
+        crashTimer = 0;
+        resetBike();
+      }
+    }
   }
-  if (steps === 6) acc = 0;
 
-  const alpha = acc / STEP;
+  const alpha = paused ? 1 : acc / STEP;
   renderPos.x = prev.x + (bike.x - prev.x) * alpha;
   renderPos.y = prev.y + (bike.y - prev.y) * alpha;
   renderPos.z = prev.z + (bike.z - prev.z) * alpha;
-  model.update(renderPos, bike.forward, bike.up);
+  const frameDt = paused ? 0 : dt;
+  model.update(renderPos, bike.forward, bike.up, frameDt, bike.crouching);
 
-  const hx = bike.forward.x;
-  const hz = bike.forward.z;
-  const hl = Math.hypot(hx, hz) || 1;
-  rig.update(dt, renderPos, hx / hl, hz / hl);
+  // La cámara sigue la dirección de avance, no la rotación de la bici en el aire.
+  const travel = bike.travelYaw;
+  rig.update(frameDt, renderPos, Math.sin(travel), Math.cos(travel), bike.totalSpeed);
 
   sun.position.set(renderPos.x + SUN_OFFSET.x, renderPos.y + SUN_OFFSET.y, renderPos.z + SUN_OFFSET.z);
   sun.target.position.set(renderPos.x, renderPos.y, renderPos.z);
+
+  if (flashTimer > 0) {
+    flashTimer -= dt;
+    if (flashTimer <= 0) flashEl.hidden = true;
+  }
 
   fpsFrames++;
   fpsTime += realDt;

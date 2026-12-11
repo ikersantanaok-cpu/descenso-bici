@@ -11,6 +11,10 @@ canvas {
   display: block;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 #hud {
   position: fixed;
   top: 12px;
@@ -27,8 +31,103 @@ canvas {
   bottom: 12px;
   left: 50%;
   transform: translateX(-50%);
+  width: max-content;
+  max-width: 90vw;
+  text-align: center;
   color: rgba(255, 255, 255, 0.85);
-  font-size: 14px;
+  font-size: 13px;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
   pointer-events: none;
+}
+
+#flash {
+  position: fixed;
+  top: 35%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  color: #fff;
+  font: 800 48px/1 system-ui, sans-serif;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+#pause {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}
+
+.pause-box {
+  display: grid;
+  gap: 8px;
+  text-align: center;
+  color: #fff;
+}
+
+.pause-box strong {
+  font-size: 40px;
+}
+
+/* Panel de depuración */
+#debug {
+  position: fixed;
+  top: 0;
+  right: 0;
+  width: 320px;
+  max-height: 100%;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 8px 10px 12px;
+  background: rgba(20, 20, 24, 0.88);
+  color: #eee;
+  font: 12px/1.3 ui-monospace, Consolas, monospace;
+}
+
+.debug-header {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.debug-header strong {
+  flex: 1;
+}
+
+#debug button {
+  font: inherit;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+
+#debug summary {
+  margin: 8px 0 4px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.debug-row {
+  display: grid;
+  grid-template-columns: 130px 1fr 52px;
+  gap: 6px;
+  align-items: center;
+  padding: 1px 0;
+}
+
+.debug-row span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.debug-row input {
+  width: 100%;
+  margin: 0;
+}
+
+.debug-value {
+  text-align: right;
 }

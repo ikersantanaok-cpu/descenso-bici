@@ -6,18 +6,31 @@ import { grade, gradeChange, hill, rollers, sum, table, type Profile } from './p
  * de verdad irán en JSON desde el H3. El camino baja recto por +Z en x = 0.
  */
 export const TEST_TRACK = {
-  length: 260,
+  length: 290,
   pathHalfWidth: 2,
   start: { x: 0, z: 2, yaw: 0 },
+  hill: { start: 30, length: 20, height: 0.6 },
+  /**
+   * Rollers como los de Flow: 0,8 m de alto y 16 m de largo, en un tramo casi llano (3 %).
+   * Con la regla de despegue, uno de coseno despega a partir de v ≈ (L/2π)·√(2g/A) ≈ 12,6 m/s
+   * (45 km/h): se ruedan a velocidad normal y solo saltan si llegas claramente más rápido.
+   */
+  rollers: { start: 65, count: 3, length: 16, height: 0.8 },
+  table1: { start: 140, rise: 3.5, height: 1.2, top: 4, landing: 8 },
+  table2: { start: 185, rise: 4, height: 1.6, top: 6, landing: 10 },
 };
+
+const T = TEST_TRACK;
 
 const profile: Profile = sum(
   grade(0.12), // 12 % de bajada
-  hill(35, 20, 0.6), // loma suave: a velocidad normal no despega
-  rollers(75, 3, 6, 0.7),
-  table(115, { rise: 3.5, height: 1.2, top: 4, landing: 8 }),
-  table(160, { rise: 4, height: 1.6, top: 6, landing: 10 }),
-  gradeChange(200, 0.09), // se suaviza a un 3 % para frenar al final
+  hill(T.hill.start, T.hill.length, T.hill.height), // loma suave: a velocidad normal no despega
+  gradeChange(52, 0.09, 10), // se suaviza al 3 % para los rollers
+  rollers(T.rollers.start, T.rollers.count, T.rollers.length, T.rollers.height),
+  gradeChange(115, -0.09, 20), // vuelve al 12 % sin formar una cresta que lance la bici
+  table(T.table1.start, T.table1),
+  table(T.table2.start, T.table2),
+  gradeChange(225, 0.09, 10), // se suaviza al 3 % para frenar al final
 );
 
 /** Laderas a los lados del camino para que no te salgas sin querer. */

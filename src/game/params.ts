@@ -1,6 +1,7 @@
 /**
- * Todos los parámetros de física y cámara en un solo sitio.
- * Se van a retocar cientos de veces: desde el H2 se editarán en vivo en el panel de depuración.
+ * Todos los parámetros de física, cámara y render en un solo sitio.
+ * Se editan en vivo con el panel de depuración (F1). Cuando unos valores te gusten,
+ * pulsa "Copiar valores" en el panel y pégalos aquí.
  */
 export const params = {
   // Mundo
@@ -11,25 +12,32 @@ export const params = {
   maxSpeed: 22, // m/s, tope de velocidad
   rollingResistance: 0.15, // m/s², freno constante de la rodadura
   airDrag: 0.004, // 1/m, deceleración = airDrag · v²
-  brakeForce: 7, // m/s², potencia del freno
+  brakeForce: 7, // m/s², potencia del freno (S en el suelo)
 
   // Dirección
   turnRate: 1.9, // rad/s, giro máximo a baja velocidad (qué tan cerrada es la curva)
   turnSpeedFalloff: 0.07, // cuánto baja el giro máximo al subir la velocidad
   turnMinSpeed: 1.5, // m/s, por debajo el giro se reduce (no se gira parado)
   steerRamp: 0.15, // s que tarda la dirección en ir de 0 a 100 %
+  grip: 1, // agarre lateral: sin uso todavía (el derrape no está en el H2)
+
+  // Agacharse y pump (Shift)
+  crouchDragFactor: 0.7, // agachado, la resistencia del aire se multiplica por esto
+  pumpForce: 1.0, // empuje extra del pump: veces la gravedad que ya empuja en la bajada del roller
+  pumpWindow: 8, // m a cada lado para medir la pendiente media del trail (la "tendencia")
 
   // Despegue y salto
   curvatureSampleStep: 0.25, // m, paso para medir pendiente y curvatura del suelo
   jumpImpulse: 3.2, // m/s que suma Espacio al despegar, en la dirección de la normal
+  coyoteTime: 0.1, // s tras despegar de una cresta en los que Espacio aún cuenta como salto
+  jumpBuffer: 0.1, // s antes de aterrizar en los que Espacio queda guardado para saltar al tocar
 
-  // Se usan a partir del H2
-  grip: 1,
-  pumpForce: 3,
-  coyoteTime: 0.1,
-  jumpBuffer: 0.1,
-  airControl: 1,
-  crashAngle: 35, // grados
+  // Aire y aterrizaje
+  airControl: 1, // multiplica el cabeceo y el giro en el aire
+  airPitchRate: 2.5, // rad/s de cabeceo con W/S
+  airYawRate: 5, // rad/s de giro con A/D (un 360° en ~1,3 s)
+  airAutoLevel: 1.5, // 1/s, sin W/S la bici se alinea sola con la trayectoria
+  crashAngle: 35, // grados de margen al aterrizar (cabeceo y rumbo)
 };
 
 export type BikeParams = typeof params;
@@ -42,5 +50,17 @@ export const cameraParams = {
   followLateral: 9, // rapidez del seguimiento en horizontal (1/s)
   followVertical: 5, // rapidez del seguimiento en altura (1/s), más lento
   groundClearance: 0.5, // m mínimos por encima del suelo
-  fov: 70,
+  fovMin: 70, // grados, parado o despacio
+  fovMax: 90, // grados, a toda velocidad
+  fovSpeedMin: 5, // m/s a partir de los que el FOV empieza a subir
+  fovSpeedMax: 20, // m/s en los que llega a fovMax
+  fovRate: 3, // 1/s, suavizado del FOV
+  shakeImpactMin: 5, // m/s de impacto a partir de los que la cámara se sacude
+  shakePerImpact: 0.03, // m de sacudida por cada m/s de impacto por encima del mínimo
+  shakeDecay: 9, // 1/s, rapidez con la que se apaga la sacudida
+};
+
+export const renderParams = {
+  modelAlignRate: 14, // 1/s, suavizado de la inclinación del modelo con el suelo
+  crouchDepth: 0.18, // m que baja el piloto al agacharse
 };

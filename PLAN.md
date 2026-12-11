@@ -427,16 +427,18 @@ Listo cuando: abres el enlace público y ves un cubo girando. Cumplido: https://
 
 Listo cuando: la bici baja una rampa y reacciona a A, D y S. Cumplido, y además despegue físico en crestas y salto con Espacio, con tests.
 
-### H2. Manejo y cámara (el hito clave)
-- [ ] Giro suavizado, freno, pump con Shift y salto al pulsar con coyote time
-- [ ] Alineación del modelo con la normal del suelo, suavizada
-- [ ] Control en el aire y regla de aterrizaje
-- [ ] Cámara de seguimiento con FOV dinámico
-- [ ] Panel de depuración con los parámetros de física editables en vivo
-- [ ] Los rollers de Flow se pueden rodar sin despegar a velocidad normal
-- [ ] El juego se pausa solo al perder el foco (cambiar de pestaña o de ventana), y al perderlo se sueltan todas las teclas. En la web publicada se vio una tecla de dirección "pegada": la bici giraba sola hacia la ladera y R no lo arreglaba. Hay que escuchar también `visibilitychange`, no solo `blur`.
+### H2. Manejo y cámara (el hito clave) — implementado, pendiente de validar jugando
+- [x] Giro suavizado, freno, pump con Shift y salto al pulsar con coyote time (y buffer de 0,1 s)
+- [x] Alineación del modelo con la normal del suelo, suavizada
+- [x] Control en el aire y regla de aterrizaje (35°; caída = vuelta a la salida hasta que haya checkpoints en el H4)
+- [x] Cámara de seguimiento con FOV dinámico (70° → 90°) y sacudida al aterrizar fuerte
+- [x] Panel de depuración (F1) con los parámetros de física, cámara y render editables en vivo
+- [x] Los rollers de Flow se pueden rodar sin despegar a velocidad normal
+- [x] El juego se pausa solo al perder el foco (`blur` y `visibilitychange`) y se sueltan todas las teclas; R también las suelta
 
-Nota sobre los rollers: con la regla de despegue (v² × curvatura > g × cos), un roller de coseno de altura A y longitud L despega a partir de v ≈ (L / 2π) · √(2g / A). Con los 0,8 m × 6 m del ejemplo de JSON, eso son unos 4,7 m/s (17 km/h), muy por debajo de la velocidad normal. Para rodarlo a unos 12 m/s hace falta una L de unos 15 m, un perfil con la cresta más plana, o que el pump/absorción con Shift baje la curvatura efectiva. Se decide en el H2 probándolo.
+Decisión sobre los rollers (H2): se queda la regla de despegue y se cambia la forma. Un roller de coseno de altura A y longitud L despega a partir de v ≈ (L / 2π) · √(2g / A); con 0,8 m × 16 m eso son unos 12,6 m/s (45 km/h) en la cresta. Van en un tramo casi llano (3 %), donde sin pump frenan y con pump (Shift en la bajada) aceleran: en la pista de pruebas, de 37 a 42 km/h sin despegar. Entrando a 54 km/h sí despegan. **Para el JSON de Flow (H3/H4): rollers de unos 16 m, no de 6 m.**
+
+Decisión sobre el auto-nivelado en el aire (H2): sin W/S la bici sigue la trayectoria al principio del vuelo y pasa a la pendiente del punto donde va a aterrizar (predicho siguiendo la parábola) según se acerca. Alinearla solo con la velocidad la dejaba de morro: hasta -20° de error con Espacio en el labio; ahora 0 a 2° en vuelos largos.
 
 Listo cuando: 10 minutos jugando en una pista de pruebas se sienten bien y nadie se queja del control.
 
