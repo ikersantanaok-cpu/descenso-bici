@@ -6,9 +6,13 @@ import { CameraRig } from './game/CameraRig';
 import { Input } from './game/Input';
 import { cameraParams, params, renderParams } from './game/params';
 import { BikeModel } from './render/BikeModel';
+import testTrail from './trails/test.json';
+import type { HeightField } from './world/Ground';
 import { buildTrees } from './world/Props';
 import { buildTerrainMesh } from './world/TerrainMesh';
 import { TEST_TRACK, createTestTrack } from './world/TestTrack';
+import type { TrailDef } from './world/TrailBuilder';
+import { TrailWorld } from './world/TrailWorld';
 
 // --- Render básico ---
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -39,42 +43,57 @@ sc.far = 120;
 scene.add(sun, sun.target);
 const SUN_OFFSET = new THREE.Vector3(-25, 45, -20);
 
-// --- Mundo de prueba ---
-const ground = createTestTrack();
+// --- Mundo: el trail de src/trails/test.json, o la pista de pruebas del H2 con ?pista=pruebas ---
+const useTestTrack = new URLSearchParams(location.search).get('pista') === 'pruebas';
 
-const dirt = new THREE.Color(0x8b6a45);
-const grass = new THREE.Color(0x6a9440);
-const darkGrass = new THREE.Color(0x4f7a35);
-scene.add(
-  buildTerrainMesh(ground, {
-    xMin: -40,
-    xMax: 40,
-    zMin: -30,
-    zMax: TEST_TRACK.length + 40,
-    cellX: 1,
-    cellZ: 0.5,
-    colorAt: (x, _y, z, out) => {
-      const d = Math.abs(x);
-      const edge = TEST_TRACK.pathHalfWidth + 0.6 * Math.sin(z * 0.7);
-      if (d < edge) out.copy(dirt);
-      else if (d < edge + 1.5) out.copy(dirt).lerp(grass, (d - edge) / 1.5);
-      else out.copy(grass).lerp(darkGrass, Math.min(1, (d - edge) / 25));
-      // un poco de variación por cara para el aspecto low poly
-      const n = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
-      out.offsetHSL(0, 0, (n - Math.floor(n) - 0.5) * 0.04);
-    },
-  }),
-);
-scene.add(
-  buildTrees(ground, {
-    count: 450,
-    xMin: -38,
-    xMax: 38,
-    zMin: -25,
-    zMax: TEST_TRACK.length + 35,
-    clearance: 6,
-  }),
-);
+/** Pista recta de pruebas para afinar la física (no es un trail). */
+function buildTestTrackScene(field: HeightField): THREE.Group {
+  const dirt = new THREE.Color(0x8b6a45);
+  const grass = new THREE.Color(0x6a9440);
+  const darkGrass = new THREE.Color(0x4f7a35);
+  const group = new THREE.Group();
+  group.add(
+    buildTerrainMesh(field, {
+      xMin: -40,
+      xMax: 40,
+      zMin: -30,
+      zMax: TEST_TRACK.length + 40,
+      cellX: 1,
+      cellZ: 0.5,
+      colorAt: (x, _y, z, out) => {
+        const d = Math.abs(x);
+        const edge = TEST_TRACK.pathHalfWidth + 0.6 * Math.sin(z * 0.7);
+        if (d < edge) out.copy(dirt);
+        else if (d < edge + 1.5) out.copy(dirt).lerp(grass, (d - edge) / 1.5);
+        else out.copy(grass).lerp(darkGrass, Math.min(1, (d - edge) / 25));
+        // un poco de variación por cara para el aspecto low poly
+        const n = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
+        out.offsetHSL(0, 0, (n - Math.floor(n) - 0.5) * 0.04);
+      },
+    }),
+    buildTrees(field, {
+      count: 450,
+      xMin: -38,
+      xMax: 38,
+      zMin: -25,
+      zMax: TEST_TRACK.length + 35,
+      blocked: (x) => Math.abs(x) < 6,
+    }),
+  );
+  return group;
+}
+
+let ground: HeightField;
+let world: TrailWorld | null = null;
+if (useTestTrack) {
+  ground = createTestTrack();
+  scene.add(buildTestTrackScene(ground));
+} else {
+  world = new TrailWorld(testTrail as TrailDef);
+  scene.add(world.group);
+  ground = world.field;
+}
+const startPose = () => (world ? world.start : TEST_TRACK.start);
 
 // --- Bici, cámara, entrada y panel ---
 const bike = new Bike(ground);
@@ -84,12 +103,12 @@ const rig = new CameraRig(camera, ground);
 const input = new Input();
 new DebugPanel({ Física: params, Cámara: cameraParams, Render: renderParams });
 
-const start = TEST_TRACK.start;
 const prev = { x: 0, y: 0, z: 0 };
 const renderPos = { x: 0, y: 0, z: 0 };
 let seenLandings = 0;
 
 function resetBike(): void {
+  const start = startPose();
   bike.reset(start.x, start.z, start.yaw);
   input.releaseAll(); // por si alguna tecla se quedó marcada como pulsada
   prev.x = bike.x;
@@ -102,7 +121,7 @@ function resetBike(): void {
 resetBike();
 
 // Solo en desarrollo: acceso desde la consola para depurar (no entra en el build).
-if (import.meta.env.DEV) Object.assign(window, { __game: { bike, resetBike, params, cameraParams } });
+if (import.meta.env.DEV) Object.assign(window, { __game: { bike, resetBike, params, cameraParams, world } });
 
 // --- Pausa y avisos ---
 const pauseEl = document.getElementById('pause')!;
@@ -135,6 +154,12 @@ let fpsFrames = 0;
 let fpsTime = 0;
 let fps = 0;
 
+/** Progreso a lo largo del trail (t de 0 a 1), o "fuera" si estás lejos del camino. */
+function progress(): string {
+  const p = world!.trail.project(bike.x, bike.z, 15);
+  return p ? world!.trail.sToT(p.s).toFixed(3) : 'fuera';
+}
+
 function updateHud(): void {
   const t = bike.lastTakeoff;
   const l = bike.lastLanding;
@@ -146,6 +171,7 @@ function updateHud(): void {
       ? `aterrizaje: ${l.airTime.toFixed(2)} s, cabeceo ${l.pitchError.toFixed(0)}°, rumbo ${l.yawError.toFixed(0)}°` +
         (l.crash ? ` → caída (${l.crash})` : '')
       : '',
+    world ? `trail: t ${progress()}` : 'pista de pruebas',
     `${fps} fps`,
   ];
   hud.textContent = lines.join('\n');
@@ -209,6 +235,7 @@ function frame(now: number): void {
   const travel = bike.travelYaw;
   rig.update(frameDt, renderPos, Math.sin(travel), Math.cos(travel), bike.totalSpeed);
 
+  world?.updateVisibility(renderPos.x, renderPos.z);
   sun.position.set(renderPos.x + SUN_OFFSET.x, renderPos.y + SUN_OFFSET.y, renderPos.z + SUN_OFFSET.z);
   sun.target.position.set(renderPos.x, renderPos.y, renderPos.z);
 

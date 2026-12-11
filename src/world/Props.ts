@@ -19,8 +19,8 @@ export interface TreeOptions {
   xMax: number;
   zMin: number;
   zMax: number;
-  /** Distancia mínima al eje del camino (x = 0). */
-  clearance: number;
+  /** true si en (x, z) no puede ir un árbol (el camino y su margen). */
+  blocked: (x: number, z: number) => boolean;
   seed?: number;
 }
 
@@ -52,10 +52,11 @@ export function buildTrees(field: HeightField, o: TreeOptions): THREE.Group {
   const p = new THREE.Vector3();
   const tint = new THREE.Color();
   let placed = 0;
-  while (placed < o.count) {
+  let tries = 0;
+  while (placed < o.count && tries++ < o.count * 20) {
     const x = o.xMin + rand() * (o.xMax - o.xMin);
-    if (Math.abs(x) < o.clearance) continue;
     const z = o.zMin + rand() * (o.zMax - o.zMin);
+    if (o.blocked(x, z)) continue;
     const scale = 0.7 + rand() * 0.7;
     p.set(x, field.height(x, z) - 0.1, z);
     q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, rand() * Math.PI * 2);
@@ -68,6 +69,8 @@ export function buildTrees(field: HeightField, o: TreeOptions): THREE.Group {
     placed++;
   }
 
+  foliage.count = placed;
+  trunks.count = placed;
   const group = new THREE.Group();
   group.add(foliage, trunks);
   return group;

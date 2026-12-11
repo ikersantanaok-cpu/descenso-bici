@@ -15,7 +15,7 @@ export interface TerrainOptions {
 
 /**
  * Malla low poly dibujada desde la función de altura: triángulos sin compartir vértices
- * para que cada cara tenga su color y sombreado planos. En el H3 pasará a chunks de 64 m.
+ * para que cada cara tenga su color y sombreado planos. Para un trail, ver buildTerrainChunks.
  */
 export function buildTerrainMesh(field: HeightField, o: TerrainOptions): THREE.Mesh {
   const nx = Math.ceil((o.xMax - o.xMin) / o.cellX);
@@ -71,4 +71,38 @@ export function buildTerrainMesh(field: HeightField, o: TerrainOptions): THREE.M
   const mesh = new THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;
   return mesh;
+}
+
+export interface ChunkOptions {
+  xMin: number;
+  xMax: number;
+  zMin: number;
+  zMax: number;
+  /** m de lado de cada chunk. */
+  chunkSize: number;
+  /** m entre vértices del chunk que va de (x0, z0) a (x1, z1). */
+  cellFor: (x0: number, z0: number, x1: number, z1: number) => number;
+  colorAt: TerrainOptions['colorAt'];
+}
+
+/**
+ * Terreno partido en chunks cuadrados, cada uno con su resolución: fina donde pasa el camino y
+ * gruesa en el resto. Todos los vértices salen de la misma función de altura; en el borde entre
+ * un chunk fino y uno grueso el terreno es el de la rejilla gruesa (lineal entre sus nodos), así que
+ * no se abren grietas. Cada chunk guarda su centro en userData.center para ocultar los lejanos.
+ */
+export function buildTerrainChunks(field: HeightField, o: ChunkOptions): THREE.Group {
+  const group = new THREE.Group();
+  const S = o.chunkSize;
+  for (let x0 = o.xMin; x0 < o.xMax - 1e-6; x0 += S) {
+    for (let z0 = o.zMin; z0 < o.zMax - 1e-6; z0 += S) {
+      const x1 = Math.min(o.xMax, x0 + S);
+      const z1 = Math.min(o.zMax, z0 + S);
+      const cell = o.cellFor(x0, z0, x1, z1);
+      const mesh = buildTerrainMesh(field, { xMin: x0, xMax: x1, zMin: z0, zMax: z1, cellX: cell, cellZ: cell, colorAt: o.colorAt });
+      mesh.userData.center = { x: (x0 + x1) / 2, z: (z0 + z1) / 2 };
+      group.add(mesh);
+    }
+  }
+  return group;
 }
