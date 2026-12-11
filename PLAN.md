@@ -423,10 +423,10 @@ Publicación:
 - H6: solo los trucos básicos adelantados (whip, tabletop, no-hander, con choque si aterrizas con whip o tabletop pulsado).
 - H5 (fantasma y récords): en curso en la rama `h5-fantasma`, en 2 piezas.
   - Pieza A, fantasma y récords (lógica, sin Three.js): hecha. `src/game/Ghost.ts` (grabación a 20 Hz, interpolación, teletransportes, formato compacto) y `src/save/Storage.ts` (récords por trail en localStorage, con hash de la pista y errores controlados), con tests.
-  - Pieza B, integración y pantalla: pendiente.
+  - Pieza B, integración y pantalla: hecha, pendiente de que Iker la pruebe. Fantasma semitransparente azul claro (1 draw call), diferencia en cada checkpoint, pantalla de resultados con récords, grupo "Fantasma" y sección "Récords" en F1.
 - H7 a H11: sin empezar.
 
-Siguiente paso: pieza B del H5 (dibujar el fantasma, diferencia en checkpoints, pantalla de resultados con récords, panel F1).
+Siguiente paso: que Iker pruebe el H5 en la rama `h5-fantasma` (dos runs seguidas del Flow: en la segunda sale el fantasma de la primera, diferencia en verde o rojo en cada checkpoint, resultados con "Nuevo récord"; una caída para ver el salto con parpadeo del fantasma; recargar la página y ver que el récord sigue) y ajuste en F1 el grupo Fantasma. Con su visto bueno, fusionar en `main` y seguir con el H6.
 
 ## Hitos como checklist
 
@@ -522,13 +522,15 @@ Decisión sobre el relieve (pieza 6): todo va en el terreno natural de `TrailGro
 ### H5. Fantasma y récords (en curso, rama `h5-fantasma`)
 - [x] Grabación y reproducción del fantasma, con interpolación y teletransportes marcados (pieza A)
 - [x] Guardado en localStorage (pieza A)
-- [ ] Pantalla de resultados con medallas
+- [x] Fantasma en pantalla, diferencia en checkpoints y pantalla de resultados con medallas y récords (pieza B)
 
 Listo cuando: compites contra tu run anterior y la diferencia en checkpoints se ve en pantalla.
 
 Decisión sobre el fantasma (H5, pieza A): `src/game/Ghost.ts`. Se graba la pose de la bici (posición y la rotación del modelo sacada de su "adelante" y su "arriba", sin la inclinación visual ni los trucos) en cada paso de física, y se guardan muestras a tiempos fijos del cronómetro (0, 0,05, 0,10 s…) interpoladas entre los dos pasos que las rodean. Al reproducir, lerp de posición y slerp de rotación (error < 2 cm frente a la trayectoria real a 12 m/s). Cada reaparición marca su muestra como teletransporte: entre la anterior y esa no se interpola (el fantasma espera y salta) y se da el tiempo desde el salto para el parpadeo. Reiniciar la run (mantener R) empieza otra grabación sin tocar la guardada; el modo práctica no graba. Formato guardado: posiciones en cm como diferencias Int16 entre muestras (con anclas absolutas en la salida, en cada teletransporte y si una diferencia no cabe) y el cuaternión en Int16; 14 bytes por muestra en base64. Una run de 110 s son 2.201 muestras y ~40 K caracteres (~80 KB contados en UTF-16).
 
 Decisión sobre los récords (H5, pieza A): `src/save/Storage.ts`, una clave por trail (`descenso.records.<nombre>`) con mejor tiempo, sus tiempos de checkpoint, su fantasma y, aparte, la mejor puntuación de trucos (solo el número; 0 puntos nunca es récord). Se guarda la versión del formato y un hash (FNV-1a) del JSON del trail: si no coincide al cargar, se descartan récord y fantasma y se avisa. localStorage bloqueado: los récords duran la sesión y se avisa. Lleno: se guarda sin fantasma y se avisa; si ni así cabe, dura la sesión. Datos dañados: se descartan con aviso. Nada de esto lanza excepciones al juego.
+
+Decisión sobre la carrera contra el fantasma (H5, pieza B): al salir de la línea se toma como rival el récord guardado (fantasma y pasos por checkpoint); si en esa run lo bates, el nuevo fantasma es el rival desde la siguiente. El fantasma (`src/render/GhostModel.ts`) es la bici y el piloto en pose de reposo fusionados en una sola malla azul clara semitransparente (1 draw call, sin sombra; no lleva la inclinación ni los trucos). En la salida espera en la línea; en carrera va al tiempo del cronómetro (interpolado como la bici); tras tu meta sigue hasta la suya y desaparece; en práctica no sale. Tras un teletransporte parpadea `ghostBlinkTime` s. En cada checkpoint, bajo el cronómetro, la diferencia con el paso del récord por ese checkpoint en centésimas (`-0,32 s` en verde, `+0,40 s` en rojo) durante `splitShowTime` s. Pantalla de resultados (textos en `src/game/RunResult.ts`, con tests): tiempo, "Nuevo récord", diferencia con el fantasma, medalla, puntos de trucos de la run (cada aterrizaje en carrera suma lo que dio el salto), "Nuevo récord" de puntos, récords actuales, tiempos de medalla y avisos (primera run, almacenamiento). Si el editor de saltos cambia el trail, hasta recargar las runs no guardan récords (se avisa). F1: grupo Fantasma (`showGhost`, `ghostOpacity`, `ghostBlinkTime`, `splitShowTime`) y sección Récords con el récord actual y botones "Mostrar / ocultar fantasma" y "Borrar récords de este trail".
 
 ### H6. Tricks y puntos — trucos básicos (whip, tabletop, no-hander) adelantados; faltan 360, puntuación final e integración con récords
 
