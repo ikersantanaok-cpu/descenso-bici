@@ -69,9 +69,20 @@ export const trickParams = {
   trickInTime: 0.25, // s para llegar al truco completo
   trickOutTime: 0.2, // s para volver a 0 al soltar la tecla
   trickMinHold: 0.15, // s mínimos con la tecla pulsada para que el truco cuente
-  whipPoints: 150, // puntos por segundo mantenido
-  tabletopPoints: 200,
-  noHanderPoints: 150,
+  // Puntos (H6). Puntos del salto = suma de base × multiplicador de aire × combo; se cobran al aterrizar.
+  whipBase: 100, // puntos base del whip (← / →)
+  tabletopBase: 150, // puntos base del tabletop (↑)
+  noHanderBase: 120, // puntos base del no-hander (↓)
+  spinBase: 300, // puntos base del giro 360° (A/D en el aire), por cada vuelta completa
+  whipMinAir: 0.4, // s mínimos de aire del salto para que el whip cuente
+  tabletopMinAir: 0.5, // s mínimos de aire para el tabletop
+  noHanderMinAir: 0.4, // s mínimos de aire para el no-hander
+  spinMinAir: 0, // s mínimos de aire para el 360 (ya necesita ~1,3 s para dar la vuelta)
+  airBonusStart: 0.6, // s de aire a partir de los que los puntos se multiplican
+  airBonusRate: 0.75, // cuánto sube el multiplicador por cada s de aire por encima de airBonusStart
+  airBonusMax: 2, // tope del multiplicador por aire
+  combo2: 1.5, // multiplicador con 2 trucos distintos en el mismo salto
+  combo3: 2, // multiplicador con 3 o más
   trickDirtyFactor: 0.5, // parte de los puntos que se queda en un aterrizaje sucio
   trickCrashFraction: 0.5, // whip o tabletop aún pulsado al tocar suelo y torcido más que esto del máximo: caída
 };

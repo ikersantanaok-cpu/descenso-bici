@@ -421,10 +421,13 @@ Publicación:
 - H4: hecho y validado por Iker, fusionado en `main`. Trail 1 Flow, dificultad fácil; tiempos de medalla 70 / 78 / 88 s, aún provisionales.
 - Pulido visual (piezas 4, 5 y 6: luz y color, sensación de velocidad, relieve): hecho, fusionado en `main` y publicado. Al fusionarlo el despliegue falló en `npm test` porque el runner de GitHub es más lento al generar el Flow con relieve: se subió el tiempo máximo de los tests (30 s) y el test de "rejilla en menos de 3 s" admite 15 s cuando corre en CI.
 - H5 (fantasma y récords): hecho y validado por Iker, fusionado en `main` y publicado. Pieza A: fantasma (`src/game/Ghost.ts`) y récords en localStorage (`src/save/Storage.ts`); pieza B: fantasma en pantalla, diferencia en checkpoints, pantalla de resultados con récords y grupo Fantasma y sección Récords en F1.
-- H6: solo los trucos básicos adelantados (whip, tabletop, no-hander, con choque si aterrizas con whip o tabletop pulsado). Los puntos de cada run ya se suman y su récord ya se guarda (H5).
+- H6 (trucos y puntos): en curso en la rama `h6-tricks`, en 3 piezas.
+  - Pieza A, puntuación del plan: hecha. Puntos base por truco (whip 100, tabletop 150, no-hander 120, 360 300), tiempo mínimo de aire por truco, multiplicador por tiempo de aire y combos (×1,5 con 2, ×2 con 3), cobrados al aterrizar (limpio todo, sucio × trickDirtyFactor, caída pierde el salto). Sustituye a los puntos por segundo mantenido.
+  - Pieza B, giro 360°: pendiente.
+  - Pieza C, HUD y resultados: pendiente.
 - H7 a H11: sin empezar.
 
-Siguiente paso: H6, trucos completos. Giro 360° con A/D en el aire (cuenta al completar una vuelta y aterrizar con el rumbo a menos de 35°; media vuelta es caída), combos (dos trucos distintos en el mismo salto x1,5, tres x2) y multiplicadores por altura y tiempo en el aire, y puntos en el HUD (combo del salto en el aire y total de la run). Sin empezar.
+Siguiente paso: pieza B del H6 (giro 360° con A/D en el aire, contado al aterrizar con el rumbo a menos de landCleanYaw, a los dos lados y combinable con los otros trucos).
 
 ## Hitos como checklist
 
@@ -537,11 +540,13 @@ Adelantado al cerrar el H2 (versión mínima; actualizado: aterrizar con whip o 
 Decisión sobre el whip (antes del H4): se probó un whip con la trasera girando alrededor de la rueda delantera hasta 90°, inclinación al lado contrario y giro de manillar, y se veía peor: con el piloto montado rígido sobre la bici, todo el conjunto salía despedido de lado y a 90° la bici se veía cruzada. Se deshizo (git revert) y se queda el whip anterior: bici y piloto giran juntos sobre la cadera, `whipYaw` 40° y `whipRoll` 65°, en `trickInTime`. Se añade solo un tope duro: el whip nunca pasa de whipYaw y whipRoll por mucho que se mantenga la flecha, y ninguno de los dos pasa de 90° aunque se suban en el panel, así que no puede dar la vuelta. El 360 solo se hace con A/D.
 
 - [ ] Whip, tabletop, no-hander y giro 360°
-- [ ] Regla de limpieza al aterrizar
-- [ ] Combos y multiplicadores
+- [x] Regla de limpieza al aterrizar (pieza A)
+- [x] Combos y multiplicadores (pieza A)
 - [ ] Puntos en el HUD y récord de puntos por trail
 
 Listo cuando: hacer un trick en un table de Flow es divertido y arriesgado.
+
+Decisión sobre los puntos (H6, pieza A): `src/game/Tricks.ts`, `scoreJump`. Los puntos ya no van por segundo mantenido (whipPoints, tabletopPoints y noHanderPoints desaparecen). Un truco de flechas está "hecho" si se mantiene al menos `trickMinHold` (0,15 s) y cuenta si además el salto dura al menos su tiempo mínimo de aire (`whipMinAir` 0,4 s, `tabletopMinAir` 0,5 s, `noHanderMinAir` 0,4 s, `spinMinAir` 0). Puntos del salto = suma de bases (`whipBase` 100, `tabletopBase` 150, `noHanderBase` 120, `spinBase` 300 por vuelta) × multiplicador de aire × combo. El multiplicador de aire es 1 hasta `airBonusStart` (0,6 s) y sube `airBonusRate` (0,75) por segundo con tope `airBonusMax` (2): un table del Flow sin Espacio (~1,08 s) da ×1,36 y con Espacio (~1,75 s) ×1,86. Se usa solo el tiempo de aire porque ya crece con la altura. Combo por trucos distintos: `combo2` ×1,5 y `combo3` ×2 (3 o más); repetir el mismo truco no es combo. Se cobra al aterrizar: limpio todo, sucio × `trickDirtyFactor` (0,5), caída 0 (lo cobrado en saltos anteriores no se toca). La parte visual, los topes y la caída con el whip o el tabletop pulsado no cambian.
 
 ### H7. Trail 2: Jumps
 - [ ] Tramos de madera, double, gap y berma de madera

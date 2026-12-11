@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { HeightField } from '../world/Ground';
 import { Bike, NO_INPUT } from './Bike';
 import { params, trickParams, type BikeParams } from './params';
-import { NO_TRICKS, Tricks, WHIP_ANGLE_LIMIT, type TrickInput } from './Tricks';
+import { NO_TRICKS, Tricks, WHIP_ANGLE_LIMIT, airMultiplier, type TrickInput } from './Tricks';
 
 const DT = 1 / 60;
 const tp = trickParams;
@@ -65,50 +65,115 @@ describe('trucos: desplazamiento visual', () => {
   });
 });
 
-describe('trucos: puntos', () => {
-  it('puntúan por el tiempo que se mantienen', () => {
-    const a = new Tricks();
-    const b = new Tricks();
-    hold(a, { whip: 1 }, 0.5);
-    hold(b, { whip: 1 }, 1.0);
-    expect(a.jumpPoints).toBeCloseTo(tp.whipPoints * 0.5, -1);
-    expect(b.jumpPoints).toBeCloseTo(2 * a.jumpPoints, -1);
+describe('trucos: puntos (sistema del plan)', () => {
+  /** Mantiene `input` `held` s y sigue en el aire hasta `air` s en total. */
+  function jumpWith(input: Partial<TrickInput>, held: number, air: number, p = tp): Tricks {
+    const t = new Tricks(p);
+    t.takeoff();
+    hold(t, input, held);
+    hold(t, {}, air - held);
+    return t;
+  }
+  /** Sin multiplicador de aire, para ver los puntos base. */
+  const noAir = { ...tp, airBonusRate: 0 };
+
+  it('cada truco da sus puntos base (no depende de cuánto se mantenga)', () => {
+    expect(jumpWith({ whip: 1 }, 0.3, 1, noAir).land('limpio').points).toBe(noAir.whipBase);
+    expect(jumpWith({ whip: 1 }, 0.8, 1, noAir).land('limpio').points).toBe(noAir.whipBase);
+    expect(jumpWith({ tabletop: true }, 0.3, 1, noAir).land('limpio').points).toBe(noAir.tabletopBase);
+    expect(jumpWith({ noHander: true }, 0.3, 1, noAir).land('limpio').points).toBe(noAir.noHanderBase);
+    expect([tp.whipBase, tp.tabletopBase, tp.noHanderBase, tp.spinBase]).toEqual([100, 150, 120, 300]);
   });
 
   it('un toque más corto que trickMinHold no cuenta', () => {
-    const t = new Tricks();
-    hold(t, { tabletop: true }, tp.trickMinHold / 2);
+    const t = jumpWith({ tabletop: true }, tp.trickMinHold / 2, 1);
     expect(t.names).toEqual([]);
     expect(t.jumpPoints).toBe(0);
   });
 
-  it('varios trucos en el mismo salto se suman', () => {
-    const t = new Tricks();
-    hold(t, { whip: -1, noHander: true }, 0.6);
-    expect(t.names).toEqual(['whip', 'noHander']);
-    expect(t.jumpPoints).toBeCloseTo((tp.whipPoints + tp.noHanderPoints) * 0.6, -1);
+  it('cada truco pide un tiempo mínimo de aire del salto (whip 0,4 s por defecto)', () => {
+    expect(tp.whipMinAir).toBe(0.4);
+    const short = jumpWith({ whip: 1 }, 0.2, 0.35);
+    expect(short.names).toEqual(['whip']); // hecho...
+    const r = short.land('limpio');
+    expect(r.names).toEqual([]); // ...pero en un salto de 0,35 s no cuenta
+    expect(r.points).toBe(0);
+    expect(jumpWith({ whip: 1 }, 0.2, 0.45).land('limpio').names).toEqual(['whip']);
+    // Es por truco: con tabletopMinAir 0,5 s, en 0,45 s el whip cuenta y el tabletop no.
+    const mixed = jumpWith({ whip: 1, tabletop: true }, 0.2, 0.45).land('limpio');
+    expect(mixed.names).toEqual(['whip']);
   });
 
-  it('limpio suma todo, sucio la mitad y caída nada', () => {
-    const run = (zone: 'limpio' | 'sucio' | 'caida') => {
-      const t = new Tricks();
-      hold(t, { tabletop: true }, 1);
-      return t.land(zone);
-    };
-    const clean = run('limpio');
+  it('más aire multiplica: lineal desde airBonusStart y con tope airBonusMax', () => {
+    expect(airMultiplier(tp.airBonusStart, tp)).toBe(1);
+    expect(airMultiplier(0.2, tp)).toBe(1);
+    expect(airMultiplier(tp.airBonusStart + 0.4, tp)).toBeCloseTo(1 + 0.4 * tp.airBonusRate, 9);
+    expect(airMultiplier(10, tp)).toBe(tp.airBonusMax);
+    const short = jumpWith({ whip: 1 }, 0.3, 0.6).land('limpio');
+    const long = jumpWith({ whip: 1 }, 0.3, 1.4).land('limpio');
+    expect(short.points).toBe(tp.whipBase);
+    expect(long.airMult).toBeCloseTo(airMultiplier(1.4, tp), 2);
+    expect(long.points).toBe(Math.round(tp.whipBase * long.airMult));
+    expect(long.points).toBeGreaterThan(short.points);
+  });
+
+  it('combo de 2 trucos distintos ×1,5 y de 3 ×2, cobrado al aterrizar', () => {
+    const two = jumpWith({ whip: -1, noHander: true }, 0.3, 1, noAir).land('limpio');
+    expect(two.names).toEqual(['whip', 'noHander']);
+    expect(two.comboMult).toBe(1.5);
+    expect(two.points).toBe(Math.round((noAir.whipBase + noAir.noHanderBase) * 1.5));
+    const t = new Tricks(noAir);
+    t.takeoff();
+    hold(t, { whip: 1 }, 0.25);
+    hold(t, { tabletop: true }, 0.25);
+    hold(t, { noHander: true }, 0.25);
+    hold(t, {}, 0.3);
+    expect(t.score().comboMult).toBe(2);
+    expect(t.total).toBe(0); // aún en el aire: nada cobrado
+    const three = t.land('limpio');
+    expect(three.points).toBe(Math.round((noAir.whipBase + noAir.tabletopBase + noAir.noHanderBase) * 2));
+    expect(t.total).toBe(three.points);
+    // Repetir el mismo truco no es combo.
+    const same = new Tricks(noAir);
+    same.takeoff();
+    hold(same, { whip: 1 }, 0.3);
+    hold(same, {}, 0.3);
+    hold(same, { whip: -1 }, 0.3);
+    expect(same.land('limpio').comboMult).toBe(1);
+  });
+
+  it('limpio suma todo, sucio trickDirtyFactor y caída nada', () => {
+    const land = (zone: 'limpio' | 'sucio' | 'caida') => jumpWith({ tabletop: true }, 0.4, 1).land(zone);
+    const clean = land('limpio');
     expect(clean.points).toBe(clean.raw);
     expect(clean.points).toBeGreaterThan(0);
-    expect(run('sucio').points).toBe(Math.round(clean.raw * tp.trickDirtyFactor));
-    expect(run('caida').points).toBe(0);
+    expect(land('sucio').points).toBe(Math.round(clean.raw * tp.trickDirtyFactor));
+    expect(land('caida').points).toBe(0);
   });
 
-  it('cada salto empieza de cero', () => {
+  it('una caída pierde solo el salto actual: lo cobrado antes se queda', () => {
     const t = new Tricks();
-    hold(t, { whip: 1 }, 0.5);
+    t.takeoff();
+    hold(t, { whip: 1 }, 0.3);
+    hold(t, {}, 0.7);
+    const first = t.land('limpio').points;
+    t.step(DT, NO_TRICKS, false);
+    t.takeoff();
+    hold(t, { tabletop: true }, 0.3);
+    hold(t, {}, 0.7);
+    const lost = t.land('caida');
+    expect(lost.raw).toBeGreaterThan(0);
+    expect(lost.points).toBe(0);
+    expect(t.total).toBe(first);
+  });
+
+  it('cada salto empieza de cero (trucos y tiempo de aire)', () => {
+    const t = jumpWith({ whip: 1 }, 0.5, 1);
     t.land('limpio');
     expect(t.jumpPoints).toBe(0);
     t.takeoff();
     expect(t.names).toEqual([]);
+    expect(t.airTime).toBe(0);
   });
 });
 
