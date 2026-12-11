@@ -413,19 +413,19 @@ Publicación:
 
 Cada hito termina con algo que se puede jugar y probar. No se pasa al siguiente hasta que el criterio de "listo cuando" se cumple.
 
-### H0. Preparación
+### H0. Preparación ✅ hecho
 - [x] Repositorio con Vite + TypeScript + Three.js funcionando
 - [x] `CLAUDE.md` en la raíz con las reglas del proyecto
-- [ ] Despliegue vacío en GitHub Pages o Netlify (el workflow de GitHub Pages está listo; falta subir el repo)
+- [x] Despliegue en GitHub Pages con GitHub Actions (tests + build + deploy en cada push a main)
 
-Listo cuando: abres el enlace público y ves un cubo girando.
+Listo cuando: abres el enlace público y ves un cubo girando. Cumplido: https://ikersantanaok-cpu.github.io/descenso-bici/ carga la pista de pruebas con la bici.
 
-### H1. Bici rodando
+### H1. Bici rodando ✅ hecho
 - [x] Escena con suelo, rampa y luz
 - [x] Bici como punto con velocidad sobre una función de altura, con modelo simple encima
 - [x] Lectura de teclado en `Input.ts`
 
-Listo cuando: la bici baja una rampa y reacciona a A, D y S.
+Listo cuando: la bici baja una rampa y reacciona a A, D y S. Cumplido, y además despegue físico en crestas y salto con Espacio, con tests.
 
 ### H2. Manejo y cámara (el hito clave)
 - [ ] Giro suavizado, freno, pump con Shift y salto al pulsar con coyote time
@@ -434,7 +434,7 @@ Listo cuando: la bici baja una rampa y reacciona a A, D y S.
 - [ ] Cámara de seguimiento con FOV dinámico
 - [ ] Panel de depuración con los parámetros de física editables en vivo
 - [ ] Los rollers de Flow se pueden rodar sin despegar a velocidad normal
-- [ ] El juego se pausa solo al perder el foco (cambiar de pestaña o de ventana)
+- [ ] El juego se pausa solo al perder el foco (cambiar de pestaña o de ventana), y al perderlo se sueltan todas las teclas. En la web publicada se vio una tecla de dirección "pegada": la bici giraba sola hacia la ladera y R no lo arreglaba. Hay que escuchar también `visibilitychange`, no solo `blur`.
 
 Nota sobre los rollers: con la regla de despegue (v² × curvatura > g × cos), un roller de coseno de altura A y longitud L despega a partir de v ≈ (L / 2π) · √(2g / A). Con los 0,8 m × 6 m del ejemplo de JSON, eso son unos 4,7 m/s (17 km/h), muy por debajo de la velocidad normal. Para rodarlo a unos 12 m/s hace falta una L de unos 15 m, un perfil con la cresta más plana, o que el pump/absorción con Shift baje la curvatura efectiva. Se decide en el H2 probándolo.
 
