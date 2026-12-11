@@ -165,3 +165,16 @@ canvas {
   white-space: nowrap;
   pointer-events: none;
 }
+
+/* Pantalla de carga mientras se genera el trail. */
+#loading {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f1c99a;
+  color: #4a3420;
+  font: 600 22px system-ui, sans-serif;
+  z-index: 10;
+}

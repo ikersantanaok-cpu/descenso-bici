@@ -10,6 +10,7 @@ export function formatTrailJson(def: TrailDef): string {
   out = out.replace(/\[\s+(-?[\d.e+-]+),\s+(-?[\d.e+-]+),\s+(-?[\d.e+-]+)\s+\]/g, '[$1, $2, $3]');
   out = out.replace(/\[\s+(-?[\d.e+-]+),\s+(-?[\d.e+-]+)\s+\]/g, '[$1, $2]');
   out = out.replace(/\{\s+("type"[^{}]*?)\s+\}/g, (_m, body: string) => `{ ${body.replace(/\s*\n\s*/g, ' ')} }`);
+  out = out.replace(/\{\s+("(?:len|turn)"[^{}]*?)\s+\}/g, (_m, body: string) => `{ ${body.replace(/\s*\n\s*/g, ' ')} }`);
   out = out.replace(/\{\s+("(?:gold|maxDistance)"[^{}]*?)\s+\}/g, (_m, body: string) => `{ ${body.replace(/\s*\n\s*/g, ' ')} }`);
   return out + '\n';
 }
@@ -19,11 +20,11 @@ export function cloneTrail(def: TrailDef): TrailDef {
   return JSON.parse(JSON.stringify(def)) as TrailDef;
 }
 
-/** Los tables del trail con su índice en `obstacles` (los que edita el panel). */
+/** Los saltos (tables y doubles) del trail con su índice en `obstacles` (los que edita el panel). */
 export function tablesOf(def: TrailDef): { index: number; table: TableDef }[] {
   const out: { index: number; table: TableDef }[] = [];
   def.obstacles.forEach((o, index) => {
-    if (o.type === 'table') out.push({ index, table: o });
+    if (o.type === 'table' || o.type === 'double') out.push({ index, table: o });
   });
   return out;
 }

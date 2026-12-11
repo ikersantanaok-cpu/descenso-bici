@@ -85,7 +85,7 @@ describe('validador de trails', () => {
   });
 
   it('las bermas sujetan: con grip 0 la bici se sale por el exterior, con grip 1 no', () => {
-    // 35° en radio ~10 m: diseño ~8,2 m/s; a 1,5× con la dirección al 50 % solo la sujeta el peralte.
+    // 35° en radio ~10 m: diseño ~8,2 m/s. A esa velocidad, con la dirección al 50 %, sin peralte no da.
     expect(failing(turn(12, 35))).toEqual([]);
     const r = validateTrail(turn(12, 35), { ...params, grip: 0 });
     const berm = r.checks.find((c) => c.name.startsWith('berma'))!;
@@ -93,16 +93,26 @@ describe('validador de trails', () => {
     expect(berm.detail).toMatch(/por el exterior/);
   });
 
-  it('con grip 0 las bermas del trail de prueba no pasan', () => {
-    const bad = failing(testTrail as TrailDef, { ...params, grip: 0 });
-    expect(bad.filter((n) => n.startsWith('berma')).length).toBe(2);
+  it('detecta un salto colocado en una curva', () => {
+    const def = turn(30, 0);
+    def.obstacles = [{ type: 'table', t: 0.45, designSpeed: 12, gap: 5, landingLength: 10 }];
+    expect(failing(def).some((n) => n.startsWith('table'))).toBe(true);
+  });
+
+  it('detecta una curva más cerrada que el radio mínimo', () => {
+    expect(failing(turn(6, 0))).toContain('radio mínimo');
+    expect(failing(turn(12, 0))).not.toContain('radio mínimo');
   });
 
   it('detecta escalones en una curva muy cerrada con un peralte que entra de golpe', () => {
     expect(failing(turn(3, 45))).toContain('altura continua');
   });
 
-  it('detecta checkpoints fuera de orden', () => {
-    expect(failing(straight(0.08, { checkpoints: [0.6, 0.3] }))).toContain('checkpoints');
+  it('detecta checkpoints fuera de orden, sobre un obstáculo o después de la meta', () => {
+    expect(failing(straight(0.08, { checkpoints: [0.6, 0.3] }))).toContain('checkpoints y meta');
+    const table = { type: 'table' as const, t: 0.3, designSpeed: 12, gap: 5, landingLength: 10 };
+    expect(failing(straight(0.1, { obstacles: [table], checkpoints: [0.32] }))).toContain('checkpoints y meta');
+    expect(failing(straight(0.1, { obstacles: [table], checkpoints: [0.7] }))).not.toContain('checkpoints y meta');
+    expect(failing(straight(0.08, { checkpoints: [0.8], finish: 0.6 }))).toContain('checkpoints y meta');
   });
 });

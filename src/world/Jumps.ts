@@ -19,9 +19,13 @@ import type { BikeParams } from '../game/params';
  * en cuenta la diferencia de altura. Después se afina simulando la Bike de verdad desde el pie del
  * labio a designSpeed, para que caiga en el punto ideal: al 40 % de la bajada. Sin pulsar Espacio.
  * Con Espacio vuelas más lejos: si no cabe, la zona de aterrizaje se alarga hasta cubrirlo.
+ *
+ * Un double es lo mismo sin meseta: entre el labio y el aterrizaje hay un foso (DOUBLE_PIT_DEPTH de
+ * la altura). La trasera del labio baja y la cara del aterrizaje sube con un coseno de
+ * DOUBLE_SLOPE_RUN m por metro de alto. Si te quedas corto caes en el foso y subes la cara rodando.
  */
 export interface TableDef {
-  type: 'table';
+  type: 'table' | 'double';
   /** Dónde empieza el labio (0 a 1). */
   t: number;
   /** m/s al pie del labio, sin pulsar Espacio. */
@@ -65,6 +69,13 @@ const JUMP_MARGIN = 2;
 const MIN_ANGLE = 3 * DEG;
 const MAX_ANGLE = 40 * DEG;
 const SIM_DT = 1 / 60;
+/** m de largo por cada m de alto de la trasera del labio y de la cara del aterrizaje de un double. */
+export const DOUBLE_SLOPE_RUN = 2;
+/**
+ * Hondura del foso del double, en fracción de la altura de la meseta. No llega al trail: si te
+ * quedas corto, la cara del aterrizaje es baja y se sube rodando (el Flow es amable).
+ */
+export const DOUBLE_PIT_DEPTH = 0.6;
 /** m alrededor del canto en los que tiene que despegar la bici para que cuente como salto. */
 export const LIP_TAKEOFF_TOLERANCE = 1.5;
 
@@ -107,6 +118,15 @@ function shape(base: Float64Array, ds: number, def: TableDef, theta: number, lan
   const deckOffset = yKnuckle - baseAt(xKnuckle);
   const xLanding = Math.max(xKnuckle, xLip + def.gap);
   const ramp = RAMP_FRACTION * landingLen;
+  // Foso del double (0 = meseta, 1 = trail): baja tras el canto y sube antes del aterrizaje.
+  const run = def.type === 'double' ? Math.max(1, DOUBLE_SLOPE_RUN * DOUBLE_PIT_DEPTH * deckOffset) : 0;
+  const pit = (x: number) => {
+    if (!run) return 0;
+    const down = Math.min(1, (x - xKnuckle) / run);
+    const up = Math.min(1, (xLanding - x) / run);
+    const u = Math.max(0, Math.min(down, up));
+    return DOUBLE_PIT_DEPTH * 0.5 * (1 - Math.cos(Math.PI * u));
+  };
 
   const y = new Float64Array(base.length);
   for (let i = 0; i < base.length; i++) {
@@ -120,7 +140,7 @@ function shape(base: Float64Array, ds: number, def: TableDef, theta: number, lan
       const sinPhi = Math.sin(th) - (x - xLip) / KNUCKLE_R;
       y[i] = yLip + KNUCKLE_R * (Math.sqrt(1 - sinPhi * sinPhi) - Math.cos(th));
     } else if (x <= xLanding) {
-      y[i] = base[i] + deckOffset;
+      y[i] = base[i] + deckOffset * (1 - pit(x));
     } else if (x <= xLanding + ramp) {
       const u = (x - xLanding) / ramp;
       y[i] = base[i] + deckOffset * 0.5 * (1 + Math.cos(Math.PI * u));

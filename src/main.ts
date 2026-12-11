@@ -8,6 +8,7 @@ import { Input } from './game/Input';
 import { cameraParams, params, renderParams, trickParams } from './game/params';
 import { TRICK_LABEL } from './game/Tricks';
 import { BikeModel } from './render/BikeModel';
+import flowTrail from './trails/flow.json';
 import testTrail from './trails/test.json';
 import type { HeightField } from './world/Ground';
 import { buildTrees } from './world/Props';
@@ -45,8 +46,15 @@ sc.far = 120;
 scene.add(sun, sun.target);
 const SUN_OFFSET = new THREE.Vector3(-25, 45, -20);
 
-// --- Mundo: el trail de src/trails/test.json, o la pista de pruebas del H2 con ?pista=pruebas ---
-const useTestTrack = new URLSearchParams(location.search).get('pista') === 'pruebas';
+// --- Mundo: el trail Flow; ?pista=h3 el trail de prueba del H3; ?pista=pruebas la pista de física ---
+const pista = new URLSearchParams(location.search).get('pista');
+const useTestTrack = pista === 'pruebas';
+const trailDef = (pista === 'h3' ? testTrail : flowTrail) as TrailDef;
+
+// Pantalla de carga: se pinta antes de generar el trail (tarda un par de segundos).
+const loadingEl = document.getElementById('loading')!;
+loadingEl.textContent = useTestTrack ? 'Cargando la pista de pruebas…' : `Cargando ${trailDef.name}…`;
+await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 
 /** Pista recta de pruebas para afinar la física (no es un trail). */
 function buildTestTrackScene(field: HeightField): THREE.Group {
@@ -91,10 +99,11 @@ if (useTestTrack) {
   ground = createTestTrack();
   scene.add(buildTestTrackScene(ground));
 } else {
-  world = new TrailWorld(testTrail as TrailDef);
+  world = new TrailWorld(trailDef);
   scene.add(world.group);
   ground = world.field;
 }
+loadingEl.hidden = true;
 const startPose = () => (world ? world.start : TEST_TRACK.start);
 
 // --- Bici, cámara, entrada y panel ---
@@ -125,7 +134,7 @@ resetBike();
 // Editor de saltos en el panel F1 (solo con un trail cargado).
 if (world) {
   const w = world;
-  new JumpEditor(panel, w, testTrail as TrailDef, {
+  new JumpEditor(panel, w, trailDef, {
     rebuilt: () => {
       // Si la bici iba por el suelo, se recoloca sobre el suelo nuevo con su rumbo y velocidad.
       if (bike.grounded && !bike.crashed) resetBike({ x: bike.x, z: bike.z, yaw: bike.yaw }, bike.speed);

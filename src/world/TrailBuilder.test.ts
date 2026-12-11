@@ -117,7 +117,7 @@ describe('obstáculos', () => {
 
   it('en una curva a la derecha el lado alto es el izquierdo', () => {
     const def = leftTurn({ obstacles: [{ type: 'berm', t: 0.3, length: 25, angle: 20 }] });
-    def.controlPoints = def.controlPoints.map(([x, y, z]) => [-x, y, z]);
+    def.controlPoints = def.controlPoints!.map(([x, y, z]) => [-x, y, z]);
     const trail = buildTrail(def);
     const o = trail.obstacles[0];
     expect(trail.sample(trail.bank, (o.s0 + o.s1) / 2)).toBeLessThan(0);

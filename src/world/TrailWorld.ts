@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { HeightField } from './Ground';
-import { buildTrees } from './Props';
+import { layoutProps, type PropLayout } from './propLayout';
+import { buildTrailProps, buildTreeMeshes } from './Props';
 import { buildTerrainChunks } from './TerrainMesh';
 import { buildTrail, type Trail, type TrailDef } from './TrailBuilder';
 import { buildTrailGround, type GridGround } from './TrailGround';
@@ -10,10 +11,12 @@ const PACKED = new THREE.Color(0xa7825a); // tierra compactada de saltos y rolle
 const GRASS = new THREE.Color(0x6a9440);
 const DARK_GRASS = new THREE.Color(0x4f7a35);
 const CHUNK = 64;
-const VIEW_DISTANCE = 230;
+/** m al centro de un chunk a partir de los que no se dibuja (la niebla acaba a 170 m). */
+const VIEW_DISTANCE = 215;
 
 /**
- * Un trail listo para jugar: camino, suelo en rejilla, malla por chunks y árboles.
+ * Un trail listo para jugar: camino, suelo en rejilla, malla por chunks, árboles, vallas, carteles,
+ * salida y meta.
  * `field` es estable aunque el trail se regenere (editor de saltos): la bici y la cámara lo
  * guardan una vez y siempre leen el suelo actual.
  */
@@ -21,6 +24,7 @@ export class TrailWorld {
   readonly group = new THREE.Group();
   trail!: Trail;
   ground!: GridGround;
+  layout!: PropLayout;
   readonly field: HeightField = { height: (x, z) => this.ground.height(x, z) };
   private terrain: THREE.Group | null = null;
   private trees: THREE.Group | null = null;
@@ -63,15 +67,9 @@ export class TrailWorld {
       },
     });
 
-    const area = (b.xMax - b.xMin) * (b.zMax - b.zMin);
-    this.trees = buildTrees(ground, {
-      count: Math.round(area / 220),
-      xMin: b.xMin + 2,
-      xMax: b.xMax - 2,
-      zMin: b.zMin + 2,
-      zMax: b.zMax - 2,
-      blocked: (x, z) => trail.project(x, z, 7) !== null,
-    });
+    this.layout = layoutProps(trail, b);
+    this.trees = new THREE.Group();
+    this.trees.add(buildTreeMeshes(ground, this.layout.trees), buildTrailProps(ground, this.layout));
     this.group.add(this.terrain, this.trees);
   }
 
