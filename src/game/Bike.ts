@@ -1,7 +1,7 @@
 import { groundNormal, profileAlong, type HeightField, type Vec3 } from '../world/Ground';
 import { landingZone, type LandingAxis, type LandingZone } from './Landing';
 import { params as defaultParams, trickParams as defaultTrickParams, type BikeParams, type TrickParams } from './params';
-import { NO_TRICKS, Tricks, type TrickInput } from './Tricks';
+import { NO_TRICKS, Tricks, landedSpins, type TrickInput } from './Tricks';
 
 /** Lo que la bici necesita del teclado en un paso de física. */
 export interface BikeInput {
@@ -550,7 +550,8 @@ export class Bike {
       crash = 'truco';
       res = { zone: 'caida', severity: 1, axis: res.axis, speedLoss: 0 };
     }
-    this.tricks.land(res.zone);
+    // Se cobra el salto; el giro 360 cuenta si se completó la vuelta y el rumbo queda dentro del limpio.
+    this.tricks.land(res.zone, landedSpins(this.airSpin, yawError / DEG, p.landCleanYaw));
 
     this.lastAirTime = this.airTime;
     this.lastLanding = {

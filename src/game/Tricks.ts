@@ -71,6 +71,24 @@ function minAirOf(n: TrickName, p: TrickParams): number {
   return n === 'whip' ? p.whipMinAir : n === 'tabletop' ? p.tabletopMinAir : n === 'noHander' ? p.noHanderMinAir : p.spinMinAir;
 }
 
+/**
+ * Vueltas completas de giro (360°) que se ven ya hechas con `spin` rad girados en el aire: una
+ * vuelta cuenta desde 360° − cleanYaw (a partir de ahí, aterrizando, el rumbo queda dentro del limpio).
+ */
+export function completedSpins(spin: number, cleanYawDeg: number): number {
+  const deg = (Math.abs(spin) * 180) / Math.PI;
+  return Math.floor((deg + cleanYawDeg + 1e-9) / 360);
+}
+
+/**
+ * Vueltas de giro que cuentan al aterrizar: las completas, solo si se aterriza con el rumbo a menos
+ * de cleanYaw de la dirección de avance. Con media vuelta no hay 360 (y el aterrizaje es caída).
+ */
+export function landedSpins(spin: number, yawErrorDeg: number, cleanYawDeg: number): number {
+  if (Math.abs(yawErrorDeg) > cleanYawDeg) return 0;
+  return completedSpins(spin, cleanYawDeg);
+}
+
 /** Multiplicador por tiempo de aire: 1 hasta airBonusStart y luego lineal, con tope airBonusMax. */
 export function airMultiplier(airTime: number, p: TrickParams): number {
   const m = 1 + p.airBonusRate * Math.max(0, airTime - p.airBonusStart);

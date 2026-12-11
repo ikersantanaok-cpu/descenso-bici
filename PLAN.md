@@ -423,11 +423,11 @@ Publicación:
 - H5 (fantasma y récords): hecho y validado por Iker, fusionado en `main` y publicado. Pieza A: fantasma (`src/game/Ghost.ts`) y récords en localStorage (`src/save/Storage.ts`); pieza B: fantasma en pantalla, diferencia en checkpoints, pantalla de resultados con récords y grupo Fantasma y sección Récords en F1.
 - H6 (trucos y puntos): en curso en la rama `h6-tricks`, en 3 piezas.
   - Pieza A, puntuación del plan: hecha. Puntos base por truco (whip 100, tabletop 150, no-hander 120, 360 300), tiempo mínimo de aire por truco, multiplicador por tiempo de aire y combos (×1,5 con 2, ×2 con 3), cobrados al aterrizar (limpio todo, sucio × trickDirtyFactor, caída pierde el salto). Sustituye a los puntos por segundo mantenido.
-  - Pieza B, giro 360°: pendiente.
+  - Pieza B, giro 360°: hecha. Con A/D en el aire, a los dos lados, combinable con los otros trucos. Necesita ~1,28 s de aire: en el Flow solo sale saltando con Espacio (1,72-1,80 s de aire); sin Espacio (1,0-1,1 s) no da tiempo. `airYawRate` no se ha tocado.
   - Pieza C, HUD y resultados: pendiente.
 - H7 a H11: sin empezar.
 
-Siguiente paso: pieza B del H6 (giro 360° con A/D en el aire, contado al aterrizar con el rumbo a menos de landCleanYaw, a los dos lados y combinable con los otros trucos).
+Siguiente paso: pieza C del H6 (puntos del salto y del combo en el HUD, aviso de puntos cobrados o perdidos, total de la run junto al cronómetro, resultados y récord con el total nuevo).
 
 ## Hitos como checklist
 
@@ -539,7 +539,7 @@ Adelantado al cerrar el H2 (versión mínima; actualizado: aterrizar con whip o 
 
 Decisión sobre el whip (antes del H4): se probó un whip con la trasera girando alrededor de la rueda delantera hasta 90°, inclinación al lado contrario y giro de manillar, y se veía peor: con el piloto montado rígido sobre la bici, todo el conjunto salía despedido de lado y a 90° la bici se veía cruzada. Se deshizo (git revert) y se queda el whip anterior: bici y piloto giran juntos sobre la cadera, `whipYaw` 40° y `whipRoll` 65°, en `trickInTime`. Se añade solo un tope duro: el whip nunca pasa de whipYaw y whipRoll por mucho que se mantenga la flecha, y ninguno de los dos pasa de 90° aunque se suban en el panel, así que no puede dar la vuelta. El 360 solo se hace con A/D.
 
-- [ ] Whip, tabletop, no-hander y giro 360°
+- [x] Whip, tabletop, no-hander y giro 360° (pieza B)
 - [x] Regla de limpieza al aterrizar (pieza A)
 - [x] Combos y multiplicadores (pieza A)
 - [ ] Puntos en el HUD y récord de puntos por trail
@@ -547,6 +547,8 @@ Decisión sobre el whip (antes del H4): se probó un whip con la trasera girando
 Listo cuando: hacer un trick en un table de Flow es divertido y arriesgado.
 
 Decisión sobre los puntos (H6, pieza A): `src/game/Tricks.ts`, `scoreJump`. Los puntos ya no van por segundo mantenido (whipPoints, tabletopPoints y noHanderPoints desaparecen). Un truco de flechas está "hecho" si se mantiene al menos `trickMinHold` (0,15 s) y cuenta si además el salto dura al menos su tiempo mínimo de aire (`whipMinAir` 0,4 s, `tabletopMinAir` 0,5 s, `noHanderMinAir` 0,4 s, `spinMinAir` 0). Puntos del salto = suma de bases (`whipBase` 100, `tabletopBase` 150, `noHanderBase` 120, `spinBase` 300 por vuelta) × multiplicador de aire × combo. El multiplicador de aire es 1 hasta `airBonusStart` (0,6 s) y sube `airBonusRate` (0,75) por segundo con tope `airBonusMax` (2): un table del Flow sin Espacio (~1,08 s) da ×1,36 y con Espacio (~1,75 s) ×1,86. Se usa solo el tiempo de aire porque ya crece con la altura. Combo por trucos distintos: `combo2` ×1,5 y `combo3` ×2 (3 o más); repetir el mismo truco no es combo. Se cobra al aterrizar: limpio todo, sucio × `trickDirtyFactor` (0,5), caída 0 (lo cobrado en saltos anteriores no se toca). La parte visual, los topes y la caída con el whip o el tabletop pulsado no cambian.
+
+Decisión sobre el giro 360° (H6, pieza B): `completedSpins` y `landedSpins` en `src/game/Tricks.ts`. Se usa el giro acumulado que la Bike ya llevaba (`airSpin`, con A/D y con el auto-enderezado del rumbo); la única línea nueva en `Bike.ts` le pasa a los trucos las vueltas al cobrar el salto, sin cambiar la física. Una vuelta está completa desde 360° − `landCleanYaw` (325°) y cuenta solo si se aterriza con el rumbo a menos de `landCleanYaw` (35°) de la dirección de avance; dos vueltas desde 685° (`spinBase` por vuelta). Media vuelta es caída por rumbo (`landCrashYaw`) y una vuelta corta (rumbo de 35° a 110°) es sucio sin 360. Tiempo de aire necesario con `airYawRate` 5 rad/s y rampa de 0,25 s: pulsando nada más despegar, en 1 s se giran ~250°; lo mínimo para un 360 limpio son ~1,28 s de aire, soltando la tecla hacia 290-305° (el giro sigue unos 30° más al frenarse y el auto-enderezado del rumbo remata). En los saltos del Flow, simulados a su designSpeed: sin Espacio 1,00-1,10 s de aire, no da tiempo; con Espacio 1,72-1,80 s, sí, y se puede empezar a girar hasta 0,45-0,50 s después de despegar. Así que el 360 es posible en los 6 saltos del Flow saltando con Espacio, y no hace falta ningún parámetro nuevo. Si se quisiera sin Espacio habría que girar a ~7 rad/s (subir `airYawRate`), cosa que no se ha hecho.
 
 ### H7. Trail 2: Jumps
 - [ ] Tramos de madera, double, gap y berma de madera
