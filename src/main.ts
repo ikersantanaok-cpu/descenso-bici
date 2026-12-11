@@ -20,7 +20,7 @@ import {
 } from './game/params';
 import { formatTime, HoldKey, Race, type RaceEvent } from './game/Race';
 import { buildResultView, checkpointText, type Diff } from './game/RunResult';
-import { completedSpins, type TrickName } from './game/Tricks';
+import { completedSpins, flipName, type TrickName } from './game/Tricks';
 import { RunScore, airLine, landingLine, type HudLine } from './game/trickHud';
 import { BikeModel } from './render/BikeModel';
 import { Environment } from './render/Environment';
@@ -389,10 +389,12 @@ function showTrickResult(): void {
 }
 function updateTrickText(dt: number): void {
   if (!bike.grounded && !bike.crashed) {
-    // Trucos hechos en el salto: los de flechas mantenidos y el 360 si la vuelta ya está completa.
+    // Trucos hechos en el salto: las poses mantenidas, y el 360 y el flip si la vuelta ya está completa.
     const spins = completedSpins(bike.airSpin, params.landCleanYaw);
-    const done: TrickName[] = [...bike.tricks.names, ...(spins > 0 ? (['spin'] as const) : [])];
-    const line = airLine(done, spins, bike.tricks.score(spins), trickParams);
+    const flips = bike.airFlips;
+    const flip = flipName(flips);
+    const done: TrickName[] = [...bike.tricks.names, ...(spins > 0 ? (['spin'] as const) : []), ...(flip ? [flip] : [])];
+    const line = airLine(done, spins, bike.tricks.score(spins, flips), trickParams, flips);
     if (line) {
       showLine(line);
       trickResultTimer = 0;
@@ -563,6 +565,7 @@ function frame(now: number): void {
               whip: (input.isDown('trickRight') ? 1 : 0) - (input.isDown('trickLeft') ? 1 : 0),
               tabletop: input.isDown('tabletop'),
               noHander: input.isDown('noHander'),
+              flip: (input.isDown('flipFront') ? 1 : 0) - (input.isDown('flipBack') ? 1 : 0),
             },
           };
       bike.step(STEP, bi);

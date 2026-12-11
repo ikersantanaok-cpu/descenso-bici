@@ -1,5 +1,6 @@
 /**
- * Trucos y su puntuación (H6): whip, tabletop y no-hander con las flechas, y el giro 360° con A/D.
+ * Trucos y su puntuación (H6): whip (← / →), tabletop (Z) y no-hander (X), el giro 360° con A/D y
+ * el frontflip (↑) y el backflip (↓).
  * Lógica pura, sin render. Los trucos de flechas son solo un desplazamiento visual del modelo: no cambian la
  * velocidad ni la trayectoria. Lo único que tocan de la física es el aterrizaje: si tocas suelo con
  * el whip o el tabletop aún pulsado y la bici torcida más de trickCrashFraction del máximo, es
@@ -13,17 +14,20 @@
 import type { LandingErrors, LandingZone } from './Landing';
 import { trickParams as defaultTrickParams, type TrickParams } from './params';
 
-/** Trucos de flechas (se mantienen con una tecla). */
+/** Trucos de pose (se mantienen con una tecla y vuelven solos al soltarla). */
 export type ArrowTrick = 'whip' | 'tabletop' | 'noHander';
-export type TrickName = ArrowTrick | 'spin';
+export type FlipName = 'backflip' | 'frontflip';
+export type TrickName = ArrowTrick | 'spin' | FlipName;
 export const ARROW_TRICKS: ArrowTrick[] = ['whip', 'tabletop', 'noHander'];
 /** Todos, en el orden en que se nombran en el HUD. */
-export const TRICK_NAMES: TrickName[] = ['spin', 'whip', 'tabletop', 'noHander'];
+export const TRICK_NAMES: TrickName[] = ['backflip', 'frontflip', 'spin', 'whip', 'tabletop', 'noHander'];
 export const TRICK_LABEL: Record<TrickName, string> = {
   whip: 'Whip',
   tabletop: 'Tabletop',
   noHander: 'No-hander',
   spin: '360',
+  backflip: 'Backflip',
+  frontflip: 'Frontflip',
 };
 
 /** Desglose de los puntos de un salto (antes de aplicar cómo se aterriza). */
@@ -32,6 +36,8 @@ export interface JumpScore {
   names: TrickName[];
   /** Vueltas completas del giro (0 si no hay 360). */
   spins: number;
+  /** Vueltas completas del flip (0 si no hay flip). */
+  flips: number;
   /** Suma de puntos base. */
   base: number;
   /** Multiplicador por tiempo de aire (≥ 1). */
@@ -49,9 +55,11 @@ export interface TrickInput {
   tabletop: boolean;
   /** X */
   noHander: boolean;
+  /** +1 frontflip (↑), -1 backflip (↓), 0 nada. Lo usa la Bike (cabeceo), no la pose. */
+  flip?: number;
 }
 
-export const NO_TRICKS: TrickInput = { whip: 0, tabletop: false, noHander: false };
+export const NO_TRICKS: TrickInput = { whip: 0, tabletop: false, noHander: false, flip: 0 };
 
 export interface TrickResult extends JumpScore {
   zone: LandingZone;
@@ -63,12 +71,28 @@ export interface TrickResult extends JumpScore {
 
 /** Puntos base de cada truco. */
 function baseOf(n: TrickName, p: TrickParams): number {
-  return n === 'whip' ? p.whipBase : n === 'tabletop' ? p.tabletopBase : n === 'noHander' ? p.noHanderBase : p.spinBase;
+  const base: Record<TrickName, number> = {
+    whip: p.whipBase,
+    tabletop: p.tabletopBase,
+    noHander: p.noHanderBase,
+    spin: p.spinBase,
+    backflip: p.backflipBase,
+    frontflip: p.frontflipBase,
+  };
+  return base[n];
 }
 
 /** s mínimos de aire del salto para que el truco cuente. */
 function minAirOf(n: TrickName, p: TrickParams): number {
-  return n === 'whip' ? p.whipMinAir : n === 'tabletop' ? p.tabletopMinAir : n === 'noHander' ? p.noHanderMinAir : p.spinMinAir;
+  const min: Record<TrickName, number> = {
+    whip: p.whipMinAir,
+    tabletop: p.tabletopMinAir,
+    noHander: p.noHanderMinAir,
+    spin: p.spinMinAir,
+    backflip: p.flipMinAir,
+    frontflip: p.flipMinAir,
+  };
+  return min[n];
 }
 
 /**
@@ -89,6 +113,35 @@ export function landedSpins(spin: number, yawErrorDeg: number, cleanYawDeg: numb
   return completedSpins(spin, cleanYawDeg);
 }
 
+/**
+ * Cabeceo que hay que haber dado con ↑ / ↓ (en su sentido) para que un flip cuente: así W/S, que
+ * dan el cabeceo normal, nunca cuentan como flip.
+ */
+export const FLIP_MIN_KEYED = Math.PI;
+
+/**
+ * Vueltas de flip completas (con signo: + backflip, − frontflip). `progress`: cabeceo de la bici
+ * menos la pendiente del suelo donde cae (rad, sin envolver); una vuelta cuenta desde 360° −
+ * cleanPitch. `keyed`: cabeceo dado con ↑ / ↓ (rad, + = morro arriba); tiene que ir en el mismo
+ * sentido y llegar a FLIP_MIN_KEYED. Solo cuenta un sentido por salto.
+ */
+export function completedFlips(progress: number, keyed: number, cleanPitchDeg: number): number {
+  if (Math.abs(keyed) < FLIP_MIN_KEYED - 1e-9 || Math.sign(progress) !== Math.sign(keyed)) return 0;
+  const deg = (Math.abs(progress) * 180) / Math.PI;
+  return Math.sign(progress) * Math.floor((deg + cleanPitchDeg + 1e-9) / 360);
+}
+
+/** Vueltas de flip que cuentan al aterrizar: solo con el cabeceo dentro del limpio. */
+export function landedFlips(progress: number, pitchErrorDeg: number, keyed: number, cleanPitchDeg: number): number {
+  if (Math.abs(pitchErrorDeg) > cleanPitchDeg) return 0;
+  return completedFlips(progress, keyed, cleanPitchDeg);
+}
+
+/** Nombre del flip por el signo de las vueltas (+ backflip, − frontflip). */
+export function flipName(flips: number): FlipName | null {
+  return flips > 0 ? 'backflip' : flips < 0 ? 'frontflip' : null;
+}
+
 /** Multiplicador por tiempo de aire: 1 hasta airBonusStart y luego lineal, con tope airBonusMax. */
 export function airMultiplier(airTime: number, p: TrickParams): number {
   const m = 1 + p.airBonusRate * Math.max(0, airTime - p.airBonusStart);
@@ -102,18 +155,22 @@ export function comboMultiplier(count: number, p: TrickParams): number {
 
 /**
  * Puntos de un salto con los trucos `done` (ya mantenidos lo suficiente), `airTime` s de aire y
- * `spins` vueltas completas. Los que no llegan a su tiempo mínimo de aire no cuentan.
+ * `spins` vueltas completas de giro y `flips` de flip (+ backflip, − frontflip). Los que no llegan
+ * a su tiempo mínimo de aire no cuentan. Solo un flip por salto: el del signo de `flips`.
  */
-export function scoreJump(done: readonly TrickName[], airTime: number, spins: number, p: TrickParams): JumpScore {
-  const all = new Set<TrickName>(done);
+export function scoreJump(done: readonly TrickName[], airTime: number, spins: number, p: TrickParams, flips = 0): JumpScore {
+  const all = new Set<TrickName>(done.filter((n) => n !== 'backflip' && n !== 'frontflip'));
   if (spins > 0) all.add('spin');
+  const flip = flipName(flips);
+  if (flip) all.add(flip);
   const names = TRICK_NAMES.filter((n) => all.has(n) && airTime >= minAirOf(n, p) - 1e-9);
   const counted = names.includes('spin') ? spins : 0;
+  const flipCount = flip && names.includes(flip) ? Math.abs(flips) : 0;
   let base = 0;
-  for (const n of names) base += n === 'spin' ? baseOf(n, p) * counted : baseOf(n, p);
+  for (const n of names) base += baseOf(n, p) * (n === 'spin' ? counted : n === flip ? flipCount : 1);
   const airMult = names.length > 0 ? airMultiplier(airTime, p) : 1;
   const comboMult = comboMultiplier(names.length, p);
-  return { names, spins: counted, base, airMult, comboMult, raw: Math.round(base * airMult * comboMult) };
+  return { names, spins: counted, flips: flipCount, base, airMult, comboMult, raw: Math.round(base * airMult * comboMult) };
 }
 
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
@@ -195,9 +252,9 @@ export class Tricks {
     return ARROW_TRICKS.filter((n) => this.held[n] >= this.p.trickMinHold);
   }
 
-  /** Puntos del salto actual si aterrizara limpio ahora, con `spins` vueltas de giro. */
-  score(spins = 0): JumpScore {
-    return scoreJump(this.names, this.airTime, spins, this.p);
+  /** Puntos del salto actual si aterrizara limpio ahora, con `spins` vueltas de giro y `flips` de flip. */
+  score(spins = 0, flips = 0): JumpScore {
+    return scoreJump(this.names, this.airTime, spins, this.p, flips);
   }
 
   /** Puntos del salto actual (sin giro) si aterrizara limpio ahora. */
@@ -245,10 +302,11 @@ export class Tricks {
 
   /**
    * Aterrizaje: se cobra el salto. Limpio suma todo, sucio multiplica por trickDirtyFactor y caída
-   * lo pierde (los puntos de saltos anteriores no se tocan). `spins`: vueltas completas de giro.
+   * lo pierde (los puntos de saltos anteriores no se tocan). `spins`: vueltas completas de giro;
+   * `flips`: de flip (+ backflip, − frontflip).
    */
-  land(zone: LandingZone, spins = 0): TrickResult {
-    const s = this.score(spins);
+  land(zone: LandingZone, spins = 0, flips = 0): TrickResult {
+    const s = this.score(spins, flips);
     const factor = zone === 'limpio' ? 1 : zone === 'sucio' ? this.p.trickDirtyFactor : 0;
     const points = Math.round(s.raw * factor);
     this.lastResult = { ...s, zone, points, airTime: this.airTime };

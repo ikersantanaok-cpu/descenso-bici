@@ -17,10 +17,20 @@ function formatMult(m: number): string {
   return String(Math.round(m * 100) / 100).replace('.', ',');
 }
 
-/** "Whip + Tabletop x1,5": los trucos en orden fijo y el combo si lo hay. Dos vueltas son "720". */
-export function trickLabel(names: readonly TrickName[], spins: number, combo: number): string {
+/**
+ * "Backflip + Whip x1,5": los trucos en orden fijo y el combo si lo hay. Dos vueltas de giro son
+ * "720" y dos de flip, "Doble backflip".
+ */
+export function trickLabel(names: readonly TrickName[], spins: number, combo: number, flips = 1): string {
   const ordered = TRICK_NAMES.filter((n) => names.includes(n));
-  const label = ordered.map((n) => (n === 'spin' && spins > 1 ? String(360 * spins) : TRICK_LABEL[n])).join(' + ');
+  const one = (n: TrickName): string => {
+    if (n === 'spin' && spins > 1) return String(360 * spins);
+    if ((n === 'backflip' || n === 'frontflip') && Math.abs(flips) > 1) {
+      return `${Math.abs(flips) === 2 ? 'Doble' : 'Triple'} ${TRICK_LABEL[n].toLowerCase()}`;
+    }
+    return TRICK_LABEL[n];
+  };
+  const label = ordered.map(one).join(' + ');
   return combo > 1 ? `${label} x${formatMult(combo)}` : label;
 }
 
@@ -34,11 +44,11 @@ export interface HudLine {
 /**
  * En el aire: los trucos hechos en este salto (con el combo que llevan) y los puntos que se
  * cobrarían ahora aterrizando limpio. null si aún no hay ningún truco.
- * `done`: trucos hechos (los de flechas mantenidos y el 360 si la vuelta ya está completa).
+ * `done`: trucos hechos (las poses mantenidas, y el 360 y el flip si la vuelta ya está completa).
  */
-export function airLine(done: readonly TrickName[], spins: number, score: JumpScore, p: TrickParams): HudLine | null {
+export function airLine(done: readonly TrickName[], spins: number, score: JumpScore, p: TrickParams, flips = 1): HudLine | null {
   if (done.length === 0) return null;
-  return { text: `${trickLabel(done, spins, comboMultiplier(done.length, p))}  ${formatPoints(score.raw)}`, kind: 'air' };
+  return { text: `${trickLabel(done, spins, comboMultiplier(done.length, p), flips)}  ${formatPoints(score.raw)}`, kind: 'air' };
 }
 
 /**
@@ -47,7 +57,7 @@ export function airLine(done: readonly TrickName[], spins: number, score: JumpSc
  */
 export function landingLine(r: TrickResult, p: TrickParams): HudLine | null {
   if (r.names.length === 0) return null;
-  const label = trickLabel(r.names, r.spins, r.comboMult);
+  const label = trickLabel(r.names, r.spins, r.comboMult, r.flips);
   if (r.zone === 'caida') return { text: `${label}  -${formatPoints(r.raw)} perdidos`, kind: 'lost' };
   if (r.zone === 'sucio') return { text: `+${formatPoints(r.points)}  ${label}  (sucio, x${formatMult(p.trickDirtyFactor)})`, kind: 'dirty' };
   return { text: `+${formatPoints(r.points)}  ${label}`, kind: 'clean' };

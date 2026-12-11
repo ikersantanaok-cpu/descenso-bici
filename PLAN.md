@@ -142,6 +142,8 @@ Reglas de tricks:
 | Tabletop | 150 | Medio |
 | No-hander | 120 | Bajo |
 | Giro 360° | 300 | Alto, necesita mucho aire |
+| Backflip | 300 | Alto, solo con Espacio |
+| Frontflip | 350 | Alto, solo con Espacio |
 
 Cuando juegues, ajusta estos números. Son un punto de partida, no un diseño final.
 
@@ -431,6 +433,8 @@ Publicación:
 - Corrección del H6 (rama `h6-tricks`), tras la primera prueba de Iker:
   - Pieza A, el 360 no puntuaba: hecha. A/D pulsada al despegar ya no se bloquea hasta soltarla; empieza a girar tras `airHeldYawDelay` (0,15 s). W/S siguen bloqueadas.
   - Pieza B0, reasignación de controles: hecha. Tabletop en Z, no-hander en X, C reservada; ↑ / ↓ quedan para los flips (pieza B). Ayuda en pantalla actualizada.
+  - Pieza B, frontflip y backflip: hecha. Solo salen saltando con Espacio. Parámetros en F1 (flipRate, flipLevelOff, flipLevelRate, flipAssistAngle, backflipBase, frontflipBase, flipMinAir).
+  - Piezas C (hitos nuevos en PLAN.md) y D (REFERENCIAS.md): pendientes.
 - H7 a H11: sin empezar.
 
 Siguiente paso: que Iker pruebe el H6 en la rama `h6-tricks` (trucos y combos en los tables del Flow, un 360 saltando con Espacio, aterrizajes limpio, sucio y caída, total bajo el cronómetro y en los resultados) y ajuste en F1 el grupo Trucos. Con su visto bueno, fusionar en `main` y seguir con el H7.
@@ -561,6 +565,8 @@ Decisión sobre el HUD de trucos (H6, pieza C): textos en `src/game/trickHud.ts`
 Corrección del 360 (H6, corrección pieza A): Iker hacía 360 y no puntuaban. Causa: la regla del H2 "teclas pulsadas al despegar no actúan hasta soltarlas" también bloqueaba A/D, así que saltando con A o D ya pulsada el giro se quedaba en 0° todo el vuelo (medido: 1,6 s de aire, 0° girados); soltando y volviendo a pulsar se perdían décimas y la rampa de 0,25 s no dejaba completar la vuelta. El auto-enderezado del rumbo no peleaba (solo actúa sin A/D y con menos de 45° de error) y el conteo (vuelta desde 325°, aterrizaje con rumbo a menos de 35°) era correcto. Arreglo: W/S siguen bloqueadas hasta soltarlas; A/D pulsada al despegar empieza a girar tras `airHeldYawDelay` (0,15 s, F1). Con A mantenida desde antes del labio y Espacio, el 360 sale limpio en todos los saltos del Flow. Riesgo: salir de una curva con A/D aún pulsada ahora gira la bici en el aire. Medido en un salto de ~1 s: soltando hasta 0,35 s tras despegar quedan como mucho 17° y el auto-enderezado lo deja limpio; a 0,4 s son ~80° (sucio), y desde ~0,6 s, caída. Lo mitigan los 0,15 s de espera, la zona limpia de 35° más el auto-enderezado hasta 45°, el sucio hasta 110° y que los saltos van en recta (el validador exige radio de más de 80 m del labio al aterrizaje). Si molesta, subir `airHeldYawDelay`.
 
 Reasignación de controles de trucos (H6, corrección pieza B0): flechas = rotaciones, Z / X = poses. ← / → siguen siendo el whip; ↑ y ↓ pasan a frontflip y backflip (pieza B); el tabletop pasa de ↑ a Z y el no-hander de ↓ a X, con los mismos topes, puntos y reglas de aterrizaje (caída si se tocan suelo con el tabletop pulsado a medio hacer o más). C queda reservada, sin función (el juego ni la captura). Z, X y C no hacen nada en el suelo y no tocan A/D en el aire. W/S siguen siendo el cabeceo normal y mantienen la regla de "pulsadas al despegar, no cuentan hasta soltarlas". Se usa `event.code`, así que van por posición física en cualquier distribución.
+
+Decisión sobre los flips (H6, corrección pieza B): ↑ mantenida = frontflip (morro abajo) y ↓ = backflip (morro arriba), a `flipRate` (4,5 rad/s, solo durante el flip; W/S siguen a `airPitchRate` y no cuentan). Con más de `flipLevelOff` (30°) dados con ↑/↓ hay flip en curso y el auto-nivelado normal se apaga; al soltar, la bici se endereza hacia el aterrizaje a `flipLevelRate` (6/s, como mucho a flipRate), solo si le faltan menos de `flipAssistAngle` (60°): media vuelta no se arregla sola y es caída. La vuelta se mide contra la pendiente de aterrizaje (un labio que sube y un aterrizaje que baja hacen el backflip más corto que el frontflip) y cuenta desde 360° − `landCleanPitch` (330°) aterrizando con el cabeceo dentro del limpio, y solo si se han dado al menos 180° con la tecla en ese sentido. Un solo flip por salto; combina con whip, tabletop, no-hander y 360. Puntos: `backflipBase` 300 y `frontflipBase` 350 por vuelta, `flipMinAir` 0,8 s. Aire necesario (medido): en llano 1,30 s; en los 6 saltos del Flow con Espacio (1,72-1,80 s) salen los dos (soltando el backflip entre 275 y 390° y el frontflip desde 325°); sin Espacio (1,00-1,10 s) ninguno: haría falta flipRate 5,25 para el backflip y 6,75 para el frontflip.
 
 ### H7. Trail 2: Jumps
 - [ ] Tramos de madera, double, gap y berma de madera

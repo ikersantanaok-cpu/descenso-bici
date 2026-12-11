@@ -48,6 +48,12 @@ export const params = {
   airYawAssistAngle: 45, // grados: solo se endereza solo si va torcido menos que esto
   airRollAutoLevel: 4, // 1/s, en el aire la bici se inclina de lado hacia el peralte de donde va a caer
 
+  // Flips (↑ frontflip, ↓ backflip). W/S siguen con airPitchRate; esto es solo durante el flip.
+  flipRate: 4.5, // rad/s de cabeceo con ↑ / ↓ mantenida
+  flipLevelOff: 30, // grados de cabeceo dados con ↑ / ↓ desde los que hay "flip en curso" y el auto-nivelado normal se apaga
+  flipLevelRate: 6, // 1/s: al soltar ↑ / ↓ con un flip en curso, la bici se endereza hacia el aterrizaje a este ritmo
+  flipAssistAngle: 60, // grados: con un flip en curso solo se endereza sola si le falta menos que esto (media vuelta no se arregla)
+
   // Zonas de aterrizaje (grados). Hasta "Clean" es limpio; entre "Clean" y "Crash", sucio
   // (pierdes velocidad y te deslizas, sin reinicio); por encima de "Crash", caída.
   landCleanPitch: 30, // cabeceo respecto a la pendiente
@@ -79,6 +85,9 @@ export const trickParams = {
   tabletopMinAir: 0.5, // s mínimos de aire para el tabletop
   noHanderMinAir: 0.4, // s mínimos de aire para el no-hander
   spinMinAir: 0, // s mínimos de aire para el 360 (ya necesita ~1,3 s para dar la vuelta)
+  backflipBase: 300, // puntos base del backflip (↓), por cada vuelta completa
+  frontflipBase: 350, // puntos base del frontflip (↑), por cada vuelta completa
+  flipMinAir: 0.8, // s mínimos de aire para que un flip cuente
   airBonusStart: 0.6, // s de aire a partir de los que los puntos se multiplican
   airBonusRate: 0.75, // cuánto sube el multiplicador por cada s de aire por encima de airBonusStart
   airBonusMax: 2, // tope del multiplicador por aire
