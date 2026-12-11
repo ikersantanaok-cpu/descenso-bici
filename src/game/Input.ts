@@ -11,6 +11,7 @@ export type Action =
   | 'trickUp'
   | 'trickDown'
   | 'reset'
+  | 'confirm'
   | 'pause';
 
 const KEYMAP: Record<string, Action> = {
@@ -26,6 +27,8 @@ const KEYMAP: Record<string, Action> = {
   ArrowUp: 'trickUp',
   ArrowDown: 'trickDown',
   KeyR: 'reset',
+  Enter: 'confirm',
+  NumpadEnter: 'confirm',
   Escape: 'pause',
 };
 

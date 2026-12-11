@@ -50,7 +50,7 @@ export class JumpEditor {
       box.className = 'jump';
       const title = document.createElement('div');
       title.className = 'jump-title';
-      title.textContent = `Table ${tablesOf(this.def).findIndex((x) => x.index === index) + 1}`;
+      title.textContent = `${table.type === 'double' ? 'Double' : 'Table'} ${tablesOf(this.def).findIndex((x) => x.index === index) + 1}`;
       title.append(this.panel.button('Probar', () => this.tryJump(index)));
       const info = document.createElement('div');
       info.className = 'debug-note';

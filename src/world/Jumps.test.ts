@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { params } from '../game/params';
-import { simulateJump } from './Jumps';
+import { DOUBLE_PIT_DEPTH, simulateJump } from './Jumps';
 import { buildTrail, type TrailDef } from './TrailBuilder';
 
 /** Recta de 200 m hacia +Z con pendiente `grade` y un table al 25 %. */
@@ -79,5 +79,53 @@ describe('table calculado desde designSpeed', () => {
     const after = info.landingEnd + 1;
     expect(trail.sample(trail.h, after)).toBeCloseTo(trail.sample(trail.baseY, after), 6);
     expect(trail.sample(trail.h, info.lipStart - 1)).toBeCloseTo(trail.sample(trail.baseY, info.lipStart - 1), 6);
+  });
+});
+
+describe('double: table sin meseta', () => {
+  function jumpTrail(type: 'table' | 'double') {
+    const def: TrailDef = {
+      name: 'salto',
+      controlPoints: [
+        [0, 0, 0],
+        [0, -10, 100],
+        [0, -20, 200],
+      ],
+      width: [[0, 3]],
+      obstacles: [{ type, t: 0.25, designSpeed: 13, gap: 8.5, landingLength: 11 }],
+    };
+    const trail = buildTrail(def);
+    return { trail, info: trail.obstacles[0].table! };
+  }
+
+  it('entre el labio y el aterrizaje hay un foso (DOUBLE_PIT_DEPTH); el labio sale igual que el table', () => {
+    const t = jumpTrail('table');
+    const d = jumpTrail('double');
+    expect(d.info.launchAngle).toBeCloseTo(t.info.launchAngle, 1);
+    expect(d.info.landingStart).toBeCloseTo(t.info.landingStart, 1);
+    const mid = (d.info.lipEnd + d.info.landingStart) / 2;
+    const deck = t.trail.sample(t.trail.h, mid) - t.trail.sample(t.trail.baseY, mid);
+    expect(deck).toBeGreaterThan(0.8);
+    const pit = d.trail.sample(d.trail.h, mid) - d.trail.sample(d.trail.baseY, mid);
+    expect(pit).toBeCloseTo(deck * (1 - DOUBLE_PIT_DEPTH), 1);
+  });
+
+  it('si te quedas corto en el double, caes al foso y subes la cara rodando sin caerte', () => {
+    const { trail, info } = jumpTrail('double');
+    const profile = trail.h.slice(trail.indexAt(info.lipStart));
+    for (const v of [6, 8, 9, 10, 11]) {
+      const r = simulateJump(profile, trail.step, v, false, params);
+      if (r) expect(r.crashed, `${v} m/s`).toBe(false);
+    }
+  });
+
+  it('la trasera del labio y la cara del aterrizaje no pasan de 45°', () => {
+    const { trail, info } = jumpTrail('double');
+    let max = 0;
+    for (let s = info.lipEnd; s < info.landingEnd; s += trail.step) {
+      const a = Math.atan(Math.abs(trail.sample(trail.h, s + trail.step) - trail.sample(trail.h, s - trail.step)) / (2 * trail.step));
+      max = Math.max(max, (a * 180) / Math.PI);
+    }
+    expect(max).toBeLessThan(45);
   });
 });

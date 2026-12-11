@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import testTrail from '../trails/test.json';
 import type { TrailDef } from '../world/TrailBuilder';
+import { params } from '../game/params';
 import { validateTrail } from './validateTrail';
 
 /** Recta de 160 m hacia +Z con pendiente `grade`. */
@@ -20,7 +21,7 @@ const straight = (grade: number, over: Partial<TrailDef> = {}): TrailDef => ({
 const turn = (r: number, angle: number): TrailDef => {
   const pts: [number, number, number][] = [
     [0, 0, 0],
-    [0, -2, 30],
+    [0, -1.8, 30],
   ];
   let s = 30;
   for (let a = 0; a <= 90; a += 15) {
@@ -37,8 +38,8 @@ const turn = (r: number, angle: number): TrailDef => {
   };
 };
 
-const failing = (def: TrailDef) =>
-  validateTrail(def)
+const failing = (def: TrailDef, p = params) =>
+  validateTrail(def, p)
     .checks.filter((c) => !c.ok)
     .map((c) => c.name);
 
@@ -76,19 +77,42 @@ describe('validador de trails', () => {
     expect(bad.some((n) => n.startsWith('table'))).toBe(true);
   });
 
-  it('una berma amplia pasa y una con un peralte que pide más velocidad de la que la bici puede girar no', () => {
+  it('una berma amplia pasa y una de 60° en radio 10 m no (escalones y saltitos dentro)', () => {
     const wide = failing(turn(20, 22));
     expect(wide).toEqual([]);
-    // 60° en radio 10 m: velocidad de diseño ~12 m/s, y a esa velocidad la bici gira en ~13 m.
-    const fast = failing(turn(10, 60));
-    expect(fast.some((n) => n.startsWith('berma'))).toBe(true);
+    const steep = failing(turn(10, 60));
+    expect(steep.some((n) => n.startsWith('berma'))).toBe(true);
+  });
+
+  it('las bermas sujetan: con grip 0 la bici se sale por el exterior, con grip 1 no', () => {
+    // 35° en radio ~10 m: diseño ~8,2 m/s. A esa velocidad, con la dirección al 50 %, sin peralte no da.
+    expect(failing(turn(12, 35))).toEqual([]);
+    const r = validateTrail(turn(12, 35), { ...params, grip: 0 });
+    const berm = r.checks.find((c) => c.name.startsWith('berma'))!;
+    expect(berm.ok).toBe(false);
+    expect(berm.detail).toMatch(/por el exterior/);
+  });
+
+  it('detecta un salto colocado en una curva', () => {
+    const def = turn(30, 0);
+    def.obstacles = [{ type: 'table', t: 0.45, designSpeed: 12, gap: 5, landingLength: 10 }];
+    expect(failing(def).some((n) => n.startsWith('table'))).toBe(true);
+  });
+
+  it('detecta una curva más cerrada que el radio mínimo', () => {
+    expect(failing(turn(6, 0))).toContain('radio mínimo');
+    expect(failing(turn(12, 0))).not.toContain('radio mínimo');
   });
 
   it('detecta escalones en una curva muy cerrada con un peralte que entra de golpe', () => {
     expect(failing(turn(3, 45))).toContain('altura continua');
   });
 
-  it('detecta checkpoints fuera de orden', () => {
-    expect(failing(straight(0.08, { checkpoints: [0.6, 0.3] }))).toContain('checkpoints');
+  it('detecta checkpoints fuera de orden, sobre un obstáculo o después de la meta', () => {
+    expect(failing(straight(0.08, { checkpoints: [0.6, 0.3] }))).toContain('checkpoints y meta');
+    const table = { type: 'table' as const, t: 0.3, designSpeed: 12, gap: 5, landingLength: 10 };
+    expect(failing(straight(0.1, { obstacles: [table], checkpoints: [0.32] }))).toContain('checkpoints y meta');
+    expect(failing(straight(0.1, { obstacles: [table], checkpoints: [0.7] }))).not.toContain('checkpoints y meta');
+    expect(failing(straight(0.08, { checkpoints: [0.8], finish: 0.6 }))).toContain('checkpoints y meta');
   });
 });

@@ -1,5 +1,6 @@
 import { params as defaultParams, type BikeParams } from '../game/params';
 import { buildTable, type TableDef, type TableInfo } from './Jumps';
+import { planPath, type PathDef, type PathPlan } from './Path';
 import { smoothstep } from './profiles';
 import { catmullRom, resample, type Point3 } from './Spline';
 
@@ -36,18 +37,31 @@ export interface BermDef {
 }
 
 export type { TableDef, TableInfo } from './Jumps';
+export type { PathDef, PathSegment } from './Path';
 export type ObstacleDef = RollerDef | BermDef | TableDef;
+
+/** ¿Es un salto calculado (table o double)? */
+export function isJump(o: ObstacleDef): o is TableDef {
+  return o.type === 'table' || o.type === 'double';
+}
 
 export interface TrailDef {
   name: string;
   difficulty?: number;
   theme?: string;
   /** Puntos [x, y, z] por los que pasa la spline. La Y de cada punto marca la pendiente. */
-  controlPoints: Point3[];
+  controlPoints?: Point3[];
+  /**
+   * O el camino por tramos (rectas y curvas con radio, pendiente y peralte): da los puntos de
+   * control y las bermas de sus curvas (ver Path.ts). Si está, `controlPoints` no hace falta.
+   */
+  path?: PathDef;
   /** Pares [t, ancho en m], interpolados. */
   width: [number, number][];
   obstacles: ObstacleDef[];
   checkpoints?: number[];
+  /** t de la línea de meta (por defecto 1, el final del camino). */
+  finish?: number;
   outOfBounds?: { maxDistance: number };
   targetTimes?: { gold: number; silver: number; bronze: number };
 }
@@ -115,10 +129,15 @@ export class Trail {
   /** Peralte (rad): positivo, el lado derecho está más alto. */
   readonly bank: Float64Array;
   readonly obstacles: PlacedObstacle[] = [];
+  /** El plan del camino por tramos, si el trail usa `path`. */
+  readonly plan: PathPlan | null;
   private readonly hash = new Map<number, number[]>();
 
   constructor(readonly def: TrailDef) {
-    const pts = resample(catmullRom(def.controlPoints), SAMPLE_STEP);
+    this.plan = def.path ? planPath(def.path) : null;
+    const control = this.plan ? this.plan.points : def.controlPoints;
+    if (!control) throw new Error('El trail necesita "controlPoints" o "path"');
+    const pts = resample(catmullRom(control), SAMPLE_STEP);
     this.count = pts.x.length;
     this.length = (this.count - 1) * SAMPLE_STEP;
     this.x = pts.x;
@@ -292,16 +311,32 @@ function addBerm(trail: Trail, o: BermDef, s0: number): number {
   return s1;
 }
 
+/**
+ * Bermas de las curvas del `path`, como obstáculos normales. El s del plan se pasa a t con la
+ * longitud real de la spline (casi igual). Su índice va después de los de `obstacles`.
+ */
+export function pathBerms(trail: Trail): BermDef[] {
+  if (!trail.plan) return [];
+  const k = trail.length / trail.plan.length;
+  return trail.plan.berms.map((b) => {
+    const s0 = Math.max(0, b.s * k);
+    const s1 = Math.min(trail.length, (b.s + b.length) * k);
+    return { type: 'berm', t: trail.sToT(s0), length: s1 - s0, angle: b.angle };
+  });
+}
+
 /** Construye el camino completo desde el JSON. Los saltos se calculan con los parámetros de física. */
 export function buildTrail(def: TrailDef, p: BikeParams = defaultParams): Trail {
   const trail = new Trail(def);
-  const order = def.obstacles.map((o, index) => ({ o, index })).sort((a, b) => a.o.t - b.o.t);
+  const all: ObstacleDef[] = [...def.obstacles, ...pathBerms(trail)];
+  const order = all.map((o, index) => ({ o, index })).sort((a, b) => a.o.t - b.o.t);
   for (const { o, index } of order) {
     const s0 = trail.tToS(o.t);
     let s1: number;
     let table: TableInfo | undefined;
     switch (o.type) {
       case 'table':
+      case 'double':
         table = buildTable(trail.h, trail.indexAt(s0), SAMPLE_STEP, o, p);
         s1 = table.landingEnd;
         break;

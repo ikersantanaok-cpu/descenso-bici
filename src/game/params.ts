@@ -19,7 +19,11 @@ export const params = {
   turnSpeedFalloff: 0.07, // cuánto baja el giro máximo al subir la velocidad
   turnMinSpeed: 1.5, // m/s, por debajo el giro se reduce (no se gira parado)
   steerRamp: 0.15, // s que tarda la dirección en ir de 0 a 100 %
-  grip: 1, // agarre lateral: sin uso todavía (el derrape no está en el H2)
+
+  // Bermas: el peralte del suelo empuja la bici hacia dentro de la curva (giro extra de g·tan(peralte)/v).
+  grip: 1, // cuánto sujeta el peralte: 1 = a su velocidad ideal la berma te lleva sola; 0 = no cuenta
+  bermMinSpeed: 5, // m/s: por debajo el empuje de la berma se apaga poco a poco (parado no gira)
+  bermMinBank: 2, // grados de inclinación lateral del suelo que se ignoran (baches, bordes)
 
   // Agacharse y pump (Shift)
   crouchDragFactor: 0.7, // agachado, la resistencia del aire se multiplica por esto
@@ -41,6 +45,7 @@ export const params = {
   airAutoLevel: 1.5, // 1/s, sin W/S la bici se alinea sola con la trayectoria
   airYawAutoLevel: 2, // 1/s, sin A/D el rumbo se endereza solo hacia la trayectoria
   airYawAssistAngle: 45, // grados: solo se endereza solo si va torcido menos que esto
+  airRollAutoLevel: 4, // 1/s, en el aire la bici se inclina de lado hacia el peralte de donde va a caer
 
   // Zonas de aterrizaje (grados). Hasta "Clean" es limpio; entre "Clean" y "Crash", sucio
   // (pierdes velocidad y te deslizas, sin reinicio); por encima de "Crash", caída.
@@ -106,3 +111,13 @@ export const renderParams = {
   airPoseRate: 9, // 1/s, rapidez del cambio de pose
   noHanderArmAngle: 95, // grados que levanta los brazos en el no-hander (↓)
 };
+
+/** Carrera: salida, reaparición y tecla R. */
+export const raceParams = {
+  startSpeed: 4, // m/s con los que sale la bici de la línea de salida (W o Espacio, o mantener R)
+  respawnSpeed: 8, // m/s con los que sale rodando al reaparecer en un checkpoint (caída, fuera de pista o R)
+  crashRespawnDelay: 0.25, // s que se ve la caída antes de reaparecer
+  resetHoldTime: 0.5, // s que hay que mantener R para reiniciar la carrera entera
+};
+
+export type RaceParams = typeof raceParams;

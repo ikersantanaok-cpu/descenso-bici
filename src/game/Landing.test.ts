@@ -122,16 +122,44 @@ describe('aterrizajes de la Bike en 3 zonas', () => {
     height: (x, z) => (z < 10 ? 0 : Math.tan(deg * DEG) * x * Math.min(1, (z - 10) / 0.5)),
   });
 
-  it('aterrizar sobre un suelo inclinado de lado 50° es sucio por lateral', () => {
-    const bike = landWithYaw(0, sideSlope(50));
+  // Sin nivelado lateral en el aire (airRollAutoLevel = 0) la bici cae vertical: así se fija el error.
+  const upright: BikeParams = { ...big, airRollAutoLevel: 0 };
+
+  it('vertical sobre un suelo inclinado de lado 50° es sucio por lateral', () => {
+    const bike = landWithYaw(0, sideSlope(50), upright);
     expect(bike.lastLanding!.zone).toBe('sucio');
-    expect(Math.abs(bike.lastLanding!.rollError)).toBeCloseTo(50, 0);
+    // Con rumbo 0 la derecha es -X: este suelo sube hacia la izquierda de la bici.
+    expect(bike.lastLanding!.rollError).toBeCloseTo(-50, 0);
     expect(bike.crashed).toBeNull();
   });
 
-  it('con más de landCrashRoll de inclinación lateral es caída', () => {
-    const bike = landWithYaw(0, sideSlope(75));
+  it('vertical con más de landCrashRoll de inclinación lateral es caída', () => {
+    const bike = landWithYaw(0, sideSlope(75), upright);
     expect(bike.crashed).toBe('lateral');
+  });
+
+  it('en el aire la bici se inclina hacia el peralte donde va a caer: un peralte de 50° es limpio', () => {
+    const bike = landWithYaw(0, sideSlope(50));
+    expect(bike.lastLanding!.zone).toBe('limpio');
+    expect(Math.abs(bike.lastLanding!.rollError)).toBeLessThan(10);
+    expect(bike.lastLanding!.pitchError).toBeCloseTo(0, 0);
+  });
+
+  it('con el nivelado lateral, 75° de peralte ya no es caída', () => {
+    const bike = landWithYaw(0, sideSlope(75));
+    expect(bike.crashed).toBeNull();
+  });
+
+  it('el cuerpo se inclina en el aire hacia el lado bajo del peralte', () => {
+    const bike = new Bike(sideSlope(50), big);
+    bike.reset(0, 0, 0, 8);
+    bike.step(DT, { ...NO_INPUT, jump: true });
+    for (let i = 0; i < 1.2 / DT && !bike.grounded; i++) bike.step(DT, NO_INPUT);
+    expect(bike.grounded).toBe(false);
+    // El suelo sube hacia la izquierda de la bici (+X): se tumba a la derecha (roll +).
+    expect(bike.bodyRoll).toBeGreaterThan(25 * DEG);
+    // El modelo lo ve: el "arriba" se va hacia la derecha de la bici (-X con rumbo 0).
+    expect(bike.up.x).toBeLessThan(-0.35);
   });
 
   it('un peralte suave (20°) es limpio', () => {

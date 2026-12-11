@@ -18,6 +18,13 @@ const RANGES: Record<string, [number, number, number]> = {
   turnMinSpeed: [0, 5, 0.1],
   steerRamp: [0, 0.6, 0.01],
   grip: [0, 2, 0.05],
+  bermMinSpeed: [0.5, 15, 0.5],
+  bermMinBank: [0, 15, 0.5],
+  airRollAutoLevel: [0, 12, 0.1],
+  startSpeed: [0, 12, 0.5],
+  respawnSpeed: [0, 15, 0.5],
+  crashRespawnDelay: [0, 1, 0.05],
+  resetHoldTime: [0.2, 2, 0.05],
   crouchDragFactor: [0.2, 1, 0.05],
   pumpForce: [0, 3, 0.05],
   pumpWindow: [2, 20, 0.5],
@@ -85,7 +92,7 @@ const RANGES: Record<string, [number, number, number]> = {
   landingLength: [4, 30, 0.1],
 };
 
-const UNUSED = new Set(['grip']);
+const UNUSED = new Set<string>();
 
 function rangeFor(key: string, value: number): [number, number, number] {
   if (RANGES[key]) return RANGES[key];

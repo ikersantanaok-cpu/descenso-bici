@@ -5,16 +5,18 @@ import { JumpEditor } from './debug/JumpEditor';
 import { Bike, type BikeInput } from './game/Bike';
 import { CameraRig } from './game/CameraRig';
 import { Input } from './game/Input';
-import { cameraParams, params, renderParams, trickParams } from './game/params';
+import { cameraParams, params, raceParams, renderParams, trickParams } from './game/params';
+import { formatTime, HoldKey, Race, type RaceEvent } from './game/Race';
 import { TRICK_LABEL } from './game/Tricks';
 import { BikeModel } from './render/BikeModel';
+import flowTrail from './trails/flow.json';
 import testTrail from './trails/test.json';
 import type { HeightField } from './world/Ground';
 import { buildTrees } from './world/Props';
 import { buildTerrainMesh } from './world/TerrainMesh';
 import { TEST_TRACK, createTestTrack } from './world/TestTrack';
 import type { TrailDef } from './world/TrailBuilder';
-import { TrailWorld } from './world/TrailWorld';
+import { START_S, TrailWorld } from './world/TrailWorld';
 
 // --- Render básico ---
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -45,8 +47,15 @@ sc.far = 120;
 scene.add(sun, sun.target);
 const SUN_OFFSET = new THREE.Vector3(-25, 45, -20);
 
-// --- Mundo: el trail de src/trails/test.json, o la pista de pruebas del H2 con ?pista=pruebas ---
-const useTestTrack = new URLSearchParams(location.search).get('pista') === 'pruebas';
+// --- Mundo: el trail Flow; ?pista=h3 el trail de prueba del H3; ?pista=pruebas la pista de física ---
+const pista = new URLSearchParams(location.search).get('pista');
+const useTestTrack = pista === 'pruebas';
+const trailDef = (pista === 'h3' ? testTrail : flowTrail) as TrailDef;
+
+// Pantalla de carga: se pinta antes de generar el trail (tarda un par de segundos).
+const loadingEl = document.getElementById('loading')!;
+loadingEl.textContent = useTestTrack ? 'Cargando la pista de pruebas…' : `Cargando ${trailDef.name}…`;
+await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 
 /** Pista recta de pruebas para afinar la física (no es un trail). */
 function buildTestTrackScene(field: HeightField): THREE.Group {
@@ -91,10 +100,11 @@ if (useTestTrack) {
   ground = createTestTrack();
   scene.add(buildTestTrackScene(ground));
 } else {
-  world = new TrailWorld(testTrail as TrailDef);
+  world = new TrailWorld(trailDef);
   scene.add(world.group);
   ground = world.field;
 }
+loadingEl.hidden = true;
 const startPose = () => (world ? world.start : TEST_TRACK.start);
 
 // --- Bici, cámara, entrada y panel ---
@@ -103,16 +113,26 @@ const model = new BikeModel();
 scene.add(model.group);
 const rig = new CameraRig(camera, ground);
 const input = new Input();
-const panel = new DebugPanel({ Física: params, Trucos: trickParams, Cámara: cameraParams, Render: renderParams });
+const panel = new DebugPanel({
+  Física: params,
+  Carrera: raceParams,
+  Trucos: trickParams,
+  Cámara: cameraParams,
+  Render: renderParams,
+});
 
 const prev = { x: 0, y: 0, z: 0 };
 const renderPos = { x: 0, y: 0, z: 0 };
 let seenLandings = 0;
 
-/** Lleva la bici a la salida, o a la pose dada (con velocidad) para probar un salto. */
-function resetBike(pose = startPose(), speed = 0): void {
+/**
+ * Lleva la bici a la salida, o a la pose dada (con velocidad). `release` suelta todas las teclas
+ * (por si alguna se quedó marcada); al reaparecer en carrera no se sueltan, para que la dirección
+ * que mantienes y la R mantenida sigan contando.
+ */
+function resetBike(pose = startPose(), speed = 0, release = true): void {
   bike.reset(pose.x, pose.z, pose.yaw, speed);
-  input.releaseAll(); // por si alguna tecla se quedó marcada como pulsada
+  if (release) input.releaseAll();
   prev.x = bike.x;
   prev.y = bike.y;
   prev.z = bike.z;
@@ -122,20 +142,121 @@ function resetBike(pose = startPose(), speed = 0): void {
 }
 resetBike();
 
+// --- Carrera (solo con un trail cargado) ---
+const race = world
+  ? new Race(
+      {
+        // El editor de saltos regenera el trail: se lee siempre el actual.
+        get length() {
+          return world!.trail.length;
+        },
+        project: (x, z, maxDist) => world!.trail.project(x, z, maxDist),
+        pose: (s) => world!.trail.pose(s),
+      },
+      {
+        checkpoints: trailDef.checkpoints ?? [],
+        finish: trailDef.finish ?? 1,
+        maxDistance: trailDef.outOfBounds?.maxDistance ?? 8,
+        targetTimes: trailDef.targetTimes,
+        startS: START_S,
+      },
+    )
+  : null;
+const resetKey = new HoldKey();
+const raceEl = document.getElementById('race')!;
+const raceTimeEl = document.getElementById('race-time')!;
+const raceInfoEl = document.getElementById('race-info')!;
+const resultEl = document.getElementById('result')!;
+raceEl.hidden = !race;
+
+/** Reaparece en el último checkpoint (o en la salida), ya rodando a respawnSpeed por el camino. */
+function respawn(): void {
+  if (!race) return resetBike();
+  const p = race.respawnPoint();
+  resetBike(p, raceParams.respawnSpeed, false);
+  race.respawnedAt(p.s);
+  crashTimer = 0;
+}
+
+/** Reinicia la carrera entera. Con `go`, sale ya desde la línea con startSpeed; si no, espera. */
+function restartRace(go: boolean): void {
+  if (!race) return resetBike();
+  race.restart();
+  resultEl.hidden = true;
+  crashTimer = 0;
+  resetBike(startPose(), 0, false);
+  if (go) startRun();
+}
+
+/** Sale de la línea de salida: el cronómetro empieza a contar. */
+function startRun(): void {
+  if (!race || race.state !== 'ready') return;
+  race.go();
+  resetBike(startPose(), raceParams.startSpeed, false);
+  race.respawnedAt(START_S);
+}
+
+const MEDAL_LABEL = { oro: 'Oro', plata: 'Plata', bronce: 'Bronce' } as const;
+
+function showResult(): void {
+  const r = race!.result!;
+  document.getElementById('result-time')!.textContent = formatTime(r.time);
+  const medalEl = document.getElementById('result-medal')!;
+  medalEl.textContent = r.medal ? `Medalla de ${MEDAL_LABEL[r.medal].toLowerCase()}` : 'Sin medalla';
+  medalEl.className = r.medal ?? '';
+  const tt = race!.config.targetTimes;
+  document.getElementById('result-targets')!.textContent = tt
+    ? `Oro ${tt.gold} s · Plata ${tt.silver} s · Bronce ${tt.bronze} s`
+    : '';
+  resultEl.hidden = false;
+}
+document.getElementById('result-again')!.addEventListener('click', (e) => {
+  (e.currentTarget as HTMLElement).blur();
+  restartRace(true);
+});
+
+function handleRaceEvent(e: RaceEvent): void {
+  if (e.type === 'checkpoint') flash(`Checkpoint ${e.index + 1}/${race!.checkpointCount}  ${formatTime(e.time)}`, 1.2);
+  else if (e.type === 'finish') showResult();
+  else if (e.type === 'outOfBounds') {
+    flash('¡Fuera de pista!', 0.8);
+    respawn();
+  }
+}
+
+function updateRaceHud(): void {
+  if (!race) return;
+  raceTimeEl.textContent = race.state === 'free' ? '' : formatTime(race.time);
+  const n = race.checkpointCount;
+  raceInfoEl.textContent =
+    race.state === 'ready'
+      ? 'W o Espacio: salir'
+      : race.state === 'free'
+        ? 'Práctica · mantén R para volver a la carrera'
+        : race.state === 'finished'
+          ? 'Meta'
+          : `Checkpoint ${race.checkpoint + 1}/${n}`;
+}
+
 // Editor de saltos en el panel F1 (solo con un trail cargado).
 if (world) {
   const w = world;
-  new JumpEditor(panel, w, testTrail as TrailDef, {
+  new JumpEditor(panel, w, trailDef, {
     rebuilt: () => {
       // Si la bici iba por el suelo, se recoloca sobre el suelo nuevo con su rumbo y velocidad.
       if (bike.grounded && !bike.crashed) resetBike({ x: bike.x, z: bike.z, yaw: bike.yaw }, bike.speed);
     },
-    tryJump: (s, speed) => resetBike(w.trail.pose(s), speed),
+    tryJump: (s, speed) => {
+      // Probar un salto pasa a modo práctica: sin cronómetro hasta mantener R.
+      race?.practice();
+      resultEl.hidden = true;
+      resetBike(w.trail.pose(s), speed);
+    },
   });
 }
 
 // Solo en desarrollo: acceso desde la consola para depurar (no entra en el build).
-if (import.meta.env.DEV) Object.assign(window, { __game: { bike, resetBike, params, trickParams, cameraParams, world } });
+if (import.meta.env.DEV) Object.assign(window, { __game: { bike, resetBike, race, params, raceParams, trickParams, cameraParams, world } });
 
 // --- Pausa y avisos ---
 const pauseEl = document.getElementById('pause')!;
@@ -188,8 +309,7 @@ function flash(text: string, seconds: number): void {
   flashTimer = seconds;
 }
 
-/** Tras una caída, la bici vuelve a la salida en menos de 0,3 s (los checkpoints llegan en el H4). */
-const CRASH_RESET_DELAY = 0.25;
+/** Tras una caída, la bici reaparece en el último checkpoint a los crashRespawnDelay s. */
 let crashTimer = 0;
 
 // --- HUD ---
@@ -237,30 +357,54 @@ function frame(now: number): void {
   last = now;
 
   if (input.consumePressed('pause')) setPaused(!paused);
-  if (!paused && input.consumePressed('reset')) resetBike();
-
   if (!paused) {
+    if (!race) {
+      if (input.consumePressed('reset')) resetBike();
+    } else {
+      // R: pulsar = último checkpoint; mantener = carrera entera. En la meta, R o Enter repiten.
+      const r = resetKey.update(dt, input.isDown('reset'), input.consumePressed('reset'), raceParams.resetHoldTime);
+      const confirm = input.consumePressed('confirm');
+      if (race.state === 'finished') {
+        if (r === 'tap' || confirm) restartRace(true);
+      } else if (r === 'hold') restartRace(true);
+      else if (r === 'tap' && race.state !== 'ready') respawn();
+      // En la salida, la bici espera parada hasta W o Espacio.
+      if (race.state === 'ready' && (input.consumePressed('forward') || input.consumePressed('jump'))) startRun();
+    }
+  }
+
+  // Parada en la línea de salida: no corre la física (no se va cuesta abajo).
+  const waiting = race?.state === 'ready';
+  if (waiting) acc = 0;
+
+  if (!paused && !waiting) {
     acc += dt;
     let steps = 0;
     while (acc >= STEP && steps < 6) {
       prev.x = bike.x;
       prev.y = bike.y;
       prev.z = bike.z;
-      const bi: BikeInput = {
-        steer: input.steer,
-        forward: input.isDown('forward'),
-        back: input.isDown('back'),
-        crouch: input.isDown('crouch'),
-        jump: input.consumePressed('jump'),
-        tricks: {
-          whip: (input.isDown('trickRight') ? 1 : 0) - (input.isDown('trickLeft') ? 1 : 0),
-          tabletop: input.isDown('trickUp'),
-          noHander: input.isDown('trickDown'),
-        },
-      };
+      // Tras la meta la bici frena sola y no hace caso de las teclas.
+      const done = race?.state === 'finished';
+      const bi: BikeInput = done
+        ? { steer: 0, forward: false, back: true, crouch: false, jump: false, tricks: { whip: 0, tabletop: false, noHander: false } }
+        : {
+            steer: input.steer,
+            forward: input.isDown('forward'),
+            back: input.isDown('back'),
+            crouch: input.isDown('crouch'),
+            jump: input.consumePressed('jump'),
+            tricks: {
+              whip: (input.isDown('trickRight') ? 1 : 0) - (input.isDown('trickLeft') ? 1 : 0),
+              tabletop: input.isDown('trickUp'),
+              noHander: input.isDown('trickDown'),
+            },
+          };
       bike.step(STEP, bi);
       acc -= STEP;
       steps++;
+      if (race && !bike.crashed) for (const e of race.step(STEP, bike.x, bike.z)) handleRaceEvent(e);
+      else if (race?.state === 'running') race.time += STEP; // caído, el cronómetro sigue
     }
     if (steps === 6) acc = 0;
 
@@ -269,12 +413,12 @@ function frame(now: number): void {
       if (bike.lastLanding) rig.landingImpact(bike.lastLanding.impact);
       showTrickResult();
     }
-    if (bike.crashed) {
+    if (bike.crashed && race?.state !== 'finished') {
       if (crashTimer === 0) flash('¡Caída!', 0.6);
       crashTimer += dt;
-      if (crashTimer >= CRASH_RESET_DELAY) {
+      if (crashTimer >= raceParams.crashRespawnDelay) {
         crashTimer = 0;
-        resetBike();
+        respawn();
       }
     }
   }
@@ -308,6 +452,7 @@ function frame(now: number): void {
     fpsTime = 0;
   }
   updateHud();
+  updateRaceHud();
 
   renderer.render(scene, camera);
   requestAnimationFrame(frame);

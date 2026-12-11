@@ -79,11 +79,11 @@ Cómo funciona:
 - **Gravedad y pendiente:** la aceleración es la gravedad proyectada sobre la pendiente. Sin pedaleo, es descenso puro.
 - **Despegue (decidido en el H1):** la bici deja el suelo cuando v² × curvatura supera g × cos(pendiente) en una cresta, no en cualquier cambio de pendiente. Espacio suma un impulso extra al despegar.
 - **Dirección:** la tecla sube de 0 a 100 % en unos 0,15 s y el giro máximo baja al subir la velocidad. Así el teclado digital se siente casi analógico.
-- **Agarre:** un grip alto se siente "sobre raíles", uno bajo deja derrapar. Frenar baja el grip trasero.
+- **Agarre en bermas (decidido en el H4):** el peralte tuerce el rumbo hacia el interior de la curva, ω = grip · g · tan(peralte) / v. Con grip 1, a la velocidad de diseño de la berma la curva se hace sola; más rápido hay que girar algo; más despacio la cierra. Por debajo de `bermMinSpeed` se apaga hacia 0. No hay derrape lateral en la v1.
 - **Pump (Shift):** si mantienes Shift mientras el suelo baja bajo la bici (la bajada de un roller), se suma un impulso extra. Fuera de los rollers, Shift solo te agacha y reduce la resistencia al aire.
 - **Salto (Espacio):** sale al pulsar, sin esperar a soltar. Tiene coyote time de 0,1 s (puedes saltar justo después de salir de la rampa) y buffer de 0,1 s (si pulsas un poco antes de tocar el suelo, salta al tocarlo).
 - **Aire:** trayectoria balística. W y S controlan el cabeceo y A y D el giro sobre el eje vertical.
-- **Aterrizaje:** se compara la inclinación del modelo con la normal del suelo y el rumbo con la dirección de avance. Dentro de unos 35° aterrizas bien. Si no, caída.
+- **Aterrizaje:** se compara la inclinación del modelo (cabeceo y lateral) con la normal local del suelo y el rumbo con la dirección de avance. En el aire la bici se inclina sola de lado hacia el peralte de donde va a caer. Limpio, sucio o caída según los umbrales `landClean*` y `landCrash*`.
 - **Árboles y rocas grandes:** círculos en el plano, con comprobación por distancia. Chocar por encima de cierta velocidad es caída. Por debajo, solo te frena.
 - **Rapier:** queda fuera de la v1. Si más adelante hace falta física de objetos, se añade sin tocar el suelo.
 
@@ -95,7 +95,7 @@ Parámetros que tienen que ser editables desde un solo archivo, porque se van a 
 | maxSpeed | Tope de velocidad |
 | turnRate | Qué tan cerrada es la curva |
 | steerRamp | Tiempo que tarda la dirección en llegar al 100 % |
-| grip | Agarre lateral |
+| grip | Cuánto sujeta el peralte de las bermas (0 = decorativo) |
 | brakeForce | Potencia del freno |
 | pumpForce | Impulso del pump en bajadas |
 | coyoteTime y jumpBuffer | Margen de salto antes y después del suelo |
@@ -199,6 +199,8 @@ Formato de datos propuesto:
 
 Los pares de `width` son [t, ancho] y se interpolan. El `t` de cada obstáculo es donde empieza. Las bermas son un obstáculo `{t, length, angle}`: no hay tabla de peralte aparte (decidido en el H3). Los rollers van en tramos casi llanos y miden unos 16 m. Todo lo demás del trail sale de este archivo.
 
+**Camino por tramos (decidido en el H4).** En lugar de `controlPoints`, un trail puede traer `path`: punto y rumbo de salida y una lista de tramos, rectas `{len, grade}` y curvas `{turn, radius, grade, berm}` (`turn` en grados, + a la izquierda; `grade` es la bajada, 0,1 = 10 %; `berm` es el peralte en grados). El generador integra los tramos (las curvas entran y salen con 10 m de transición de curvatura y los cambios de pendiente se reparten en 15 m) y saca de ahí los puntos de control y una berma por cada curva con `berm`. Los radios quedan escritos tal cual, así que se aplica directamente la regla radio ≈ v² / (g · tan(peralte)). Tables, doubles y rollers siguen en `obstacles` con su `t`: si se cambia el largo de un tramo, los `t` de los saltos que vienen detrás se desplazan y hay que recolocarlos (el validador avisa si un salto queda en curva). `finish` es el `t` de la meta (por defecto 1).
+
 **Obstáculos disponibles:** roller, table, double, step-down (drop), gap, curva peraltada (berma), raíces, rock garden, puente de madera, tramo estrecho. No hay wallride en la v1. Cada trail usa un subconjunto.
 
 **Progreso y límites:** cada frame se proyecta la posición de la bici sobre la spline para obtener su t. Un checkpoint se cuenta cuando ese t supera el suyo, así que no hay planos que se puedan saltar por ir muy abierto o muy alto. Si te alejas más de `maxDistance` del camino, cuentas como fuera de límites y reinicias.
@@ -217,32 +219,36 @@ El trail para aprender. Ancho, amable y rápido, con bermas y saltos suaves que 
 
 | Dato | Valor |
 |---|---|
-| Duración objetivo | 60 a 70 s |
-| Longitud | unos 700 m |
-| Desnivel | unos 90 m de bajada (pendiente media ~13%) |
-| Ancho del camino | 3,0 a 3,5 m |
-| Ambientación | Bosque de pinos, luz de tarde, niebla suave |
+| Duración objetivo | 60 a 90 s (la bici del validador, sin frenar y sin pump, tarda ~73 s hasta la meta) |
+| Longitud | 834 m hasta la meta, más 40 m de frenada (`src/trails/flow.json`) |
+| Desnivel | 78 m de bajada (pendiente media ~9 %, velocidad de crucero 40-50 km/h) |
+| Ancho del camino | 3,5 m |
+| Ambientación | Bosque de pinos, luz de tarde, niebla suave; vallas de madera por fuera de las bermas, carteles antes de saltos y bermas, arco de salida y de meta |
 | Paleta | Tierra marrón, hierba verde, troncos, cielo naranja claro |
-| Checkpoints | t = 0,33 y t = 0,66 |
-| Medallas | Oro 62 s, plata 70 s, bronce 80 s |
+| Checkpoints | t = 0,342 (recta tras los rollers) y t = 0,693 (recta antes de la berma de 180°) |
+| Medallas | Oro 70 s, plata 78 s, bronce 88 s (provisionales: ajustar cuando Iker lo juegue) |
 
-Recorrido por tramos:
+Recorrido (lo que hay en `flow.json`; las velocidades de diseño salen de v² = g · R · tan(peralte)):
 
-| Tramo (t) | Qué hay | Qué enseña |
+| Tramo (m) | Qué hay | Qué enseña |
 |---|---|---|
-| 0,00 a 0,08 | Puerta de salida y recta corta en bajada | Acelerar y soltar la bici |
-| 0,08 a 0,30 | Cuatro bermas amplias en S, alternando izquierda y derecha | Inclinar y mantener velocidad en curva |
-| 0,30 a 0,42 | Tres rollers seguidos (0,8 m de alto) | Pump con Shift: ganar velocidad sin pedalear |
-| 0,42 a 0,55 | Primer table pequeño (1,2 m) con aterrizaje largo | Saltar con espacio y aterrizar |
-| 0,55 a 0,70 | Curva peraltada de 180° con berma grande | Frenar justo antes, soltar a la salida |
-| 0,70 a 0,85 | Dos tables seguidos (1,5 m) | Zona de tricks fácil (whip y tabletop) |
-| 0,85 a 1,00 | Step-down de 1,5 m y salto final sobre la meta | Aterrizaje limpio en la línea de meta |
+| 0 a 35 | Arco de salida, drop-in de 20 m al 22 % y recta al 13 % | Acelerar y soltar la bici |
+| 35 a 135 | Dos bermas suaves y largas: izquierda 45° (R 38 m, 22°) y derecha 50° (R 34 m, 24°), arcos de 30 m | Inclinar y mantener velocidad en curva |
+| 135 a 216 | S de dos bermas marcadas en sentidos contrarios (75°, R 22 m, 35°), la segunda sale directa a los rollers | Encadenar bermas |
+| 216 a 278 | Tres rollers de 0,8 × 16 m en un tramo al 3 % | Pump con Shift |
+| 278 a 353 | Recta al 12 % y primer table (1,26 m, hueco 8,5 m) | Saltar y aterrizar |
+| 353 a 435 | Berma alta de 100° (R 18 m, 40°) que sale directa a un double (1,2 m, hueco 8,5 m) | La salida de la berma da la velocidad del salto |
+| 435 a 556 | Berma suave de 45° (R 40 m, 20°) y dos tables de 1,57 m seguidos (hueco 10 m) | Zona de trucos |
+| 556 a 697 | Berma suave de 50° (R 36 m, 25°), recta y berma grande de 180° (R 19 m, 42°) | Frenar justo antes, soltar a la salida |
+| 697 a 770 | Table de 1,2 m a la salida de la de 180° y berma suave de 40° (R 40 m, 22°) | Ritmo |
+| 770 a 876 | Salto final (1,31 m) con la meta al final del aterrizaje y 40 m de frenada al 3 % | Aterrizaje limpio en la línea de meta |
 
 Reglas de diseño de este trail:
 
 - Ningún obstáculo mata al jugador si lo rueda despacio. Los saltos tienen siempre aterrizaje largo.
 - Sin rocas ni raíces que desvíen. El único riesgo es salirse de la berma por ir demasiado rápido.
-- Los tables se pueden rodar sin saltar, perdiendo un poco de tiempo.
+- Los tables se pueden rodar sin saltar, perdiendo un poco de tiempo. El double tiene foso, pero solo hasta el 60 % de la altura: si te quedas corto caes en él y subes la cara del aterrizaje rodando (desde 6 m/s pasa sin caída). Por debajo de ~4 m/s la bici se queda parada en la subida de cualquier labio, porque la física no deja rodar hacia atrás: toca R.
+- Sin step-down en esta versión: el salto final sobre la meta hace ese papel.
 
 ## Trail 2: Jumps
 
@@ -411,13 +417,16 @@ Publicación:
 
 ## Estado actual y siguiente paso
 
-- H0 y H1: hechos.
-- H2: implementado (aterrizajes en 3 zonas, giro en el aire suavizado, pose del piloto, inclinación y dirección visual en el suelo), pendiente de que Iker lo juegue 10 min.
-- H3: implementado, pendiente de validación de Iker.
-- H6: solo los trucos básicos adelantados (whip, tabletop, no-hander, con choque si aterrizas con whip o tabletop pulsado). El whip con pivote en la rueda delantera se probó y se deshizo: vuelve el whip anterior, con un tope duro de ángulo.
-- H4, H5 y H7 a H11: sin empezar.
+- H0, H1, H2 y H3: hechos (H2 y H3 validados por Iker).
+- H4: hecho y validado por Iker, fusionado en `main`. Trail 1 Flow, dificultad fácil; tiempos de medalla 70 / 78 / 88 s, aún provisionales. Se hizo en 3 piezas:
+  - Pieza 1, bermas que sujetan (física): hecha y probada por Iker ("las bermas se sienten bien").
+  - Pieza 2, trail Flow (geometría y obstáculos): hecha. 834 m hasta la meta, 9 bermas variadas (suaves de 20-25°, marcadas de 35-42°, una S y una de 180°), rollers, 5 tables y un double; dos bermas acaban directas en un salto o en los rollers. Vallas, carteles, arco de salida y de meta. Se carga por defecto; `?pista=h3` y `?pista=pruebas` siguen disponibles.
+  - Pieza 3, la carrera: hecha y probada por Iker. Espera en la salida hasta W o Espacio, cronómetro, checkpoints por progreso, fuera de límites, meta con medalla y pantalla de resultado, R y mantener R, reaparición rodando a `respawnSpeed` y drop-in de salida. Parámetros en F1, grupo Carrera.
+- Pulido visual en la rama `pulido-visual`: 3 piezas (4 luz y color, 5 sensación de velocidad, 6 relieve del entorno), en curso.
+- H6: solo los trucos básicos adelantados (whip, tabletop, no-hander, con choque si aterrizas con whip o tabletop pulsado).
+- H5 y H7 a H11: sin empezar.
 
-Siguiente paso: que Iker juegue la pista de pruebas y el trail de prueba, compruebe que el whip vuelve a ser el de antes, afine en F1 lo que no le guste y dé por cerrados el H2 y el H3. Hasta entonces no se empieza el H4.
+Siguiente paso: piezas 4, 5 y 6 del pulido visual en la rama `pulido-visual`.
 
 ## Hitos como checklist
 
@@ -437,10 +446,10 @@ Listo cuando: abres el enlace público y ves un cubo girando. Cumplido: https://
 
 Listo cuando: la bici baja una rampa y reacciona a A, D y S. Cumplido, y además despegue físico en crestas y salto con Espacio, con tests.
 
-### H2. Manejo y cámara (el hito clave) — implementado, pendiente de que Iker lo juegue 10 min
+### H2. Manejo y cámara (el hito clave) ✅ hecho
 - [x] Giro suavizado, freno, pump con Shift y salto al pulsar con coyote time (y buffer de 0,1 s)
 - [x] Alineación del modelo con la normal del suelo, suavizada
-- [x] Control en el aire y aterrizaje en 3 zonas: limpio, sucio y caída (caída = vuelta a la salida hasta que haya checkpoints en el H4)
+- [x] Control en el aire y aterrizaje en 3 zonas: limpio, sucio y caída (caída = vuelta al último checkpoint desde el H4)
 - [x] Cámara de seguimiento con FOV dinámico (70° → 90°) y sacudida al aterrizar fuerte
 - [x] Panel de depuración (F1) con los parámetros de física, cámara y render editables en vivo
 - [x] Los rollers de Flow se pueden rodar sin despegar a velocidad normal
@@ -458,11 +467,11 @@ Decisión sobre la sensación en el aire (H2, cierre): A/D en el aire controlan 
 
 Pulido antes del H4: en el suelo la bici se inclina en cuanto pulsas A/D, en proporción a la entrada y a la velocidad (`leanFromSteer`, `leanFullSpeed`), y la rueda delantera, la horquilla y el manillar giran sobre el eje de la pipa (`frontWheelSteerAngle`). Solo visual: la física de giro no cambia. Y tocar suelo con el whip o el tabletop aún pulsado a medio hacer o más (`trickCrashFraction`, 50 %) vuelve a ser caída.
 
-Pendiente para el H4 (visto al cerrar el H2): en el aire la bici no se inclina de lado, así que aterrizar en una berma muy peraltada (más de 30°) es sucio por lateral. Si el Flow tiene saltos que caen en bermas, habrá que nivelar también la inclinación lateral antes de tocar suelo.
+Pendiente para el H4 (visto al cerrar el H2), resuelto en la pieza 1 del H4: en el aire la bici no se inclinaba de lado, así que aterrizar en una berma muy peraltada (más de 30°) era sucio por lateral. Ahora se inclina sola hacia el peralte del punto de aterrizaje.
 
 Listo cuando: 10 minutos jugando en una pista de pruebas se sienten bien y nadie se queja del control.
 
-### H3. Generador de trails — implementado, pendiente de validación de Iker
+### H3. Generador de trails ✅ hecho
 - [x] Spline desde JSON con ancho y peralte (bermas como obstáculo `{t, length, angle}`)
 - [x] Rejilla de altura fina como única fuente de suelo, y malla por chunks dibujada desde ella
 - [x] Obstáculos roller, table y berma, con saltos calculados desde distancia y velocidad
@@ -476,17 +485,26 @@ Decisión sobre el suelo (H3): rejilla gruesa de 2 m para todo el terreno y tese
 Decisión sobre el validador (H3): la velocidad de diseño de una berma es la del peralte ideal en su curva más cerrada, v² = g·R·tan(ángulo). El validador lleva la Bike por el eje a esa velocidad (frenando si se pasa) y comprueba que no se sale del ancho. En el trail de prueba las dos bermas (22°, radio ~17 m, 8,1 m/s) pasan.
 
 Pendiente para el H4 (visto en el validador del H3):
-- La física de la bici no usa el peralte: la berma solo inclina el suelo. El check de bermas mide si el giro máximo de la bici a la velocidad de diseño basta para el radio. Una berma de 60° en radio 10 m pide ~12 m/s, y a esa velocidad la bici gira en ~13 m: se sale. Para que las bermas "sujeten" y den velocidad, como dice el diseño del Flow, hará falta que el peralte cuente en el giro.
+- ~~La física de la bici no usa el peralte~~ Resuelto en la pieza 1 del H4 (ver abajo).
 - En curvas muy cerradas (radio de pocos metros) con un peralte fuerte que entra en 2-3 m, el validador detecta escalones de más de 0,3 m en el exterior de la entrada. La curva de 180° del Flow necesita un radio amplio y una entrada de peralte larga.
 - Un table que la bici no puede saltar a su designSpeed (por ejemplo, 30 m de hueco a 6 m/s) no se da por bueno aunque la bici aterrice en la zona rodando: tiene que despegar a menos de 1,5 m del canto.
 
 Listo cuando: un JSON de prueba genera un trail jugable de principio a fin.
 
-### H4. Trail 1 completo — sin empezar
-- [ ] Tramos del trail Flow construidos
-- [ ] Árboles y props con InstancedMesh
-- [ ] Cronómetro, checkpoints por progreso, fuera de límites y meta
-- [ ] Reinicio con R
+### H4. Trail 1 completo ✅ hecho (validado por Iker): Flow, dificultad fácil; medallas 70 / 78 / 88 s, provisionales
+- [x] Pieza 1: bermas que sujetan (física, panel F1 y validador)
+- [x] Pieza 2: tramos del trail Flow construidos (`src/trails/flow.json`, camino por tramos)
+- [x] Árboles, vallas, carteles, salida y meta con InstancedMesh
+- [x] Pieza 3: cronómetro, checkpoints por progreso, fuera de límites y meta con medalla (`src/game/Race.ts`)
+- [x] Reinicio con R (pulsar: último checkpoint; mantener 0,5 s: carrera entera), reaparición rodando
+
+Decisión sobre la carrera (H4, pieza 3): la bici espera parada en la línea de salida (sin física) hasta W o Espacio, y entonces sale a `startSpeed` (4 m/s) y arranca el cronómetro; no es pedaleo, es el empujón de salida, y W sigue sin acelerar en carrera. No hay cuenta atrás de 3 s todavía (llega con los menús). Al reaparecer (caída a los `crashRespawnDelay` 0,25 s, fuera de pista al instante o R) la bici sale ya rodando a `respawnSpeed` (8 m/s), orientada con el camino, en el último checkpoint o en la salida si no has pasado ninguno, con el cronómetro corriendo; las teclas que mantienes siguen contando. Mantener R `resetHoldTime` (0,5 s) reinicia la carrera y sale ya desde la línea. El tiempo de checkpoints y meta se interpola dentro del paso de física. Tras la meta la bici frena sola y sale la pantalla de resultado (tiempo, medalla y tiempos objetivo; Enter, R o el botón repiten). Probar un salto desde el editor F1 pasa a modo práctica (sin cronómetro) hasta mantener R. Para que cueste menos arrancar, los primeros 20 m del Flow bajan al 22 % (drop-in): de 4 m/s a 30 km/h en ~2,4 s, en vez de 4,5 s; el resto del perfil no cambia.
+
+Decisión sobre las bermas (H4, pieza 1): el peralte suma al rumbo ω = grip · g · tan(θ) / v hacia el lado bajo, con θ la inclinación del suelo hacia el lado de la bici menos `bermMinBank` (2°, para que baches y bordes no tuerzan) y v como mínimo `bermMinSpeed` (5 m/s; por debajo se apaga en proporción a la velocidad). Es el giro de una curva peraltada ideal, así que con grip 1 y a la velocidad de diseño (v² = g·R·tan θ) la berma lleva la bici sola. No cambia la velocidad: una berma solo frena si te subes por la pared exterior. Fuera del camino también actúa en las laderas (empuja hacia abajo, que suele ser hacia el camino). En el aire la bici sale inclinada como el suelo del despegue y pasa a la del punto de aterrizaje (`airRollAutoLevel`, 4/s), igual que el cabeceo; el modelo se ve inclinado. El aterrizaje mide cabeceo y lateral contra la normal local (orientación del suelo en el rumbo de la bici menos la del cuerpo). En el validador, con la dirección al 50 % y entrando a 1,5× el diseño, las bermas del trail de prueba se salen por el exterior con grip 0 y pasan con grip 1 (aguantan hasta ~14 m/s); también se exige salir al menos al 95 % de la velocidad de rodar recto con la misma bajada.
+
+Decisión sobre la pista Flow (H4, pieza 2): se describe con `path` (ver "Camino por tramos") y la berma de cada curva sale de su radio y peralte. Todas las bermas tienen una velocidad de diseño de 12 a 13 m/s, la de crucero del trail. Los saltos se definen con designSpeed 13-13,5 m/s al pie del labio (unos 12 m/s en el canto): con 12 m/s y 8 m de hueco el salto queda al límite de alcance y el generador sube el labio por encima de 1,8 m; con 13 m/s y 8,5 m sale 1,2 m. Nuevo obstáculo `double` (table con foso del 60 %). El terreno natural entre dos tramos cercanos a distinta altura (la horquilla de 180°) formaba una pared de 53°: ahora la altura natural se promedia con peso 1/(d² + 64)^1,5 y la ladera queda continua. La pista se carga por defecto; `?pista=h3` carga el trail de prueba del H3 y `?pista=pruebas` la pista de física. Generar el Flow tarda ~1,9 s en Node, así que hay una pantalla de carga sencilla. Props: 2 draw calls los árboles y 7 las vallas, carteles y arcos; en el peor punto hay 36 chunks de terreno a la vista (~535 000 triángulos antes de quitar los que quedan fuera de cámara).
+
+El validador comprueba además (H4, pieza 2): radio mínimo de 8 m en cualquier curva; cada salto en recta (radio de más de 80 m del labio al final del aterrizaje); props fuera del camino (0,3 m del borde, 1,5 m en aterrizajes y los 5 m siguientes); checkpoints en orden, antes de la meta y fuera de obstáculos (ahí reaparece la bici); meta fuera de un salto. En bermas, la entrada a 1,5× se hace con la dirección a fondo (a 0,8× y 1× sigue al 50 %), y en el aire no toca A/D (girar en el aire rotaba la bici y ensuciaba el aterrizaje tras una curva).
 
 Listo cuando: puedes terminar el Flow en menos de 80 s y quieres repetirlo.
 

@@ -121,7 +121,9 @@ function naturalAt(trail: Trail, coarseIdx: number[], x: number, z: number, edge
   for (const i of coarseIdx) {
     const d2 = (trail.x[i] - x) ** 2 + (trail.z[i] - z) ** 2;
     if (d2 < minD2) minD2 = d2;
-    const w = 1 / ((d2 + 16) * (d2 + 16));
+    // Peso por distancia, suavizado en ~8 m: entre dos tramos a distinta altura (una horquilla)
+    // la ladera queda continua y sin paredes.
+    const w = 1 / Math.pow(d2 + 64, 1.5);
     wSum += w;
     hSum += w * trail.baseY[i];
   }
