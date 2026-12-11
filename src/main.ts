@@ -4,10 +4,12 @@ import { DebugPanel } from './debug/DebugPanel';
 import { JumpEditor } from './debug/JumpEditor';
 import { Bike, type BikeInput } from './game/Bike';
 import { CameraRig } from './game/CameraRig';
+import { GhostRecorder, emptyPose, poseFromBike, type Ghost, type GhostFrame } from './game/Ghost';
 import { Input } from './game/Input';
 import {
   cameraParams,
   fxParams,
+  ghostParams,
   lightParams,
   params,
   raceParams,
@@ -17,9 +19,12 @@ import {
   trickParams,
 } from './game/params';
 import { formatTime, HoldKey, Race, type RaceEvent } from './game/Race';
+import { buildResultView, checkpointText, type Diff } from './game/RunResult';
 import { TRICK_LABEL } from './game/Tricks';
 import { BikeModel } from './render/BikeModel';
 import { Environment } from './render/Environment';
+import { GhostModel } from './render/GhostModel';
+import { RecordStore, browserStorage, trailHash, type SubmitResult } from './save/Storage';
 import { SpeedFx } from './render/SpeedFx';
 import flowTrail from './trails/flow.json';
 import testTrail from './trails/test.json';
@@ -123,6 +128,7 @@ const panel = new DebugPanel(
     Luz: lightParams,
     'Color del terreno': terrainColorParams,
     Relieve: reliefParams,
+    Fantasma: ghostParams,
   },
   // Al soltar un slider de color del terreno se regenera su malla (~1 s); el relieve, el suelo entero.
   { 'Color del terreno': () => world?.buildTerrain(), Relieve: () => rebuildRelief() },
@@ -145,6 +151,8 @@ function rebuildRelief(): void {
 const prev = { x: 0, y: 0, z: 0 };
 const renderPos = { x: 0, y: 0, z: 0 };
 let seenLandings = 0;
+/** Aterrizajes ya sumados a los puntos de la run. */
+let scoredLandings = 0;
 
 /**
  * Lleva la bici a la salida, o a la pose dada (con velocidad). `release` suelta todas las teclas
@@ -158,6 +166,7 @@ function resetBike(pose = startPose(), speed = 0, release = true): void {
   prev.y = bike.y;
   prev.z = bike.z;
   seenLandings = bike.landings;
+  scoredLandings = bike.landings;
   model.update(bike, bike.forward, bike.up, 0, bike, true);
   rig.update(0, bike, Math.sin(bike.yaw), Math.cos(bike.yaw), 0, true, true);
   fx.clear();
@@ -191,12 +200,40 @@ const raceInfoEl = document.getElementById('race-info')!;
 const resultEl = document.getElementById('result')!;
 raceEl.hidden = !race;
 
+// --- Fantasma y récords (H5) ---
+const ghostModel = new GhostModel();
+scene.add(ghostModel.mesh);
+const recorder = new GhostRecorder();
+const ghostPose = emptyPose();
+const ghostFrame: GhostFrame = { ...emptyPose(), sinceTeleport: Infinity };
+// El hash se calcula con el JSON tal cual se cargó (antes de que el editor de saltos lo toque).
+const store = race ? new RecordStore(browserStorage(), trailDef.name, trailHash(trailDef)) : null;
+/** Fantasma y pasos por checkpoint del récord contra los que corre la run actual (se fijan al salir). */
+let raceGhost: Ghost | null = null;
+let raceSplits: number[] = [];
+/** s del fantasma en pantalla (sigue al cronómetro; tras tu meta sigue solo hasta la suya). */
+let ghostTime = 0;
+/** La run actual: pasos por checkpoint, puntos de trucos y fantasma grabado al llegar a la meta. */
+let runSplits: number[] = [];
+let runScore = 0;
+let runGhost: Ghost | null = null;
+/** El editor de saltos ha cambiado el trail: hasta recargar, las runs no guardan récords. */
+let trailEdited = false;
+
+/** Toma el récord actual como rival de la próxima run. */
+function armGhost(): void {
+  raceGhost = store?.records.ghost ?? null;
+  raceSplits = store ? [...store.records.splits] : [];
+  ghostTime = 0;
+}
+
 /** Reaparece en el último checkpoint (o en la salida), ya rodando a respawnSpeed por el camino. */
 function respawn(): void {
   if (!race) return resetBike();
   const p = race.respawnPoint();
   resetBike(p, raceParams.respawnSpeed, false);
   race.respawnedAt(p.s);
+  recorder.teleport(); // el fantasma saltará aquí sin interpolar
   crashTimer = 0;
 }
 
@@ -204,7 +241,10 @@ function respawn(): void {
 function restartRace(go: boolean): void {
   if (!race) return resetBike();
   race.restart();
+  recorder.cancel(); // la grabación a medias se tira; el fantasma guardado no se toca
+  armGhost();
   resultEl.hidden = true;
+  splitEl.hidden = true;
   crashTimer = 0;
   resetBike(startPose(), 0, false);
   if (go) startRun();
@@ -216,21 +256,52 @@ function startRun(): void {
   race.go();
   resetBike(startPose(), raceParams.startSpeed, false);
   race.respawnedAt(START_S);
+  armGhost();
+  runSplits = [];
+  runScore = 0;
+  runGhost = null;
+  recorder.start(poseFromBike(bike, bike.forward, bike.up, ghostPose));
 }
 
-const MEDAL_LABEL = { oro: 'Oro', plata: 'Plata', bronce: 'Bronce' } as const;
-
+/** Meta: guarda los récords (si toca) y pinta la pantalla de resultados. */
 function showResult(): void {
   const r = race!.result!;
-  document.getElementById('result-time')!.textContent = formatTime(r.time);
-  const medalEl = document.getElementById('result-medal')!;
-  medalEl.textContent = r.medal ? `Medalla de ${MEDAL_LABEL[r.medal].toLowerCase()}` : 'Sin medalla';
-  medalEl.className = r.medal ?? '';
-  const tt = race!.config.targetTimes;
-  document.getElementById('result-targets')!.textContent = tt
-    ? `Oro ${tt.gold} s · Plata ${tt.silver} s · Bronce ${tt.bronze} s`
-    : '';
+  const before = store!.records;
+  let submit: SubmitResult | null = null;
+  let warning: string | null = null;
+  if (trailEdited) warning = 'Trail editado en F1: esta run no guarda récords';
+  else {
+    submit = store!.submit({ time: r.time, splits: runSplits, score: runScore, ghost: runGhost });
+    warning = submit.warning;
+  }
+  const v = buildResultView({
+    time: r.time,
+    medal: r.medal,
+    targets: race!.config.targetTimes,
+    score: runScore,
+    prevBestTime: submit ? submit.prevBestTime : before.bestTime,
+    prevBestScore: submit ? submit.prevBestScore : before.bestScore,
+    newBestTime: submit?.newBestTime ?? false,
+    newBestScore: submit?.newBestScore ?? false,
+    hadGhost: raceGhost !== null,
+    warning,
+  });
+  const el = (id: string) => document.getElementById(id)!;
+  el('result-time').textContent = v.time;
+  el('result-time-record').hidden = !v.timeRecord;
+  const ghostEl = el('result-ghost');
+  ghostEl.textContent = v.ghost?.text ?? '';
+  ghostEl.className = v.ghost?.kind ?? '';
+  const medalEl = el('result-medal');
+  medalEl.textContent = v.medal;
+  medalEl.className = v.medalClass;
+  el('result-score-text').textContent = v.score;
+  el('result-score-record').hidden = !v.scoreRecord;
+  el('result-bests').textContent = v.bests;
+  el('result-targets').textContent = v.targets;
+  el('result-note').textContent = v.note;
   resultEl.hidden = false;
+  showRecordsInfo();
 }
 document.getElementById('result-again')!.addEventListener('click', (e) => {
   (e.currentTarget as HTMLElement).blur();
@@ -238,8 +309,12 @@ document.getElementById('result-again')!.addEventListener('click', (e) => {
 });
 
 function handleRaceEvent(e: RaceEvent): void {
-  if (e.type === 'checkpoint') flash(`Checkpoint ${e.index + 1}/${race!.checkpointCount}  ${formatTime(e.time)}`, 1.2);
-  else if (e.type === 'finish') showResult();
+  if (e.type === 'checkpoint') {
+    runSplits[e.index] = e.time;
+    const c = checkpointText(e.index, race!.checkpointCount, e.time, raceSplits);
+    flash(c.text, 1.2);
+    showSplit(c.diff);
+  } else if (e.type === 'finish') showResult();
   else if (e.type === 'outOfBounds') {
     flash('¡Fuera de pista!', 0.8);
     respawn();
@@ -265,20 +340,24 @@ if (world) {
   const w = world;
   new JumpEditor(panel, w, trailDef, {
     rebuilt: () => {
+      if (!trailEdited) notice('Trail editado: hasta recargar la página, las runs no guardan récords', 5);
+      trailEdited = true;
       // Si la bici iba por el suelo, se recoloca sobre el suelo nuevo con su rumbo y velocidad.
       if (bike.grounded && !bike.crashed) resetBike({ x: bike.x, z: bike.z, yaw: bike.yaw }, bike.speed);
     },
     tryJump: (s, speed) => {
       // Probar un salto pasa a modo práctica: sin cronómetro hasta mantener R.
       race?.practice();
+      recorder.cancel(); // la práctica no graba
       resultEl.hidden = true;
+      splitEl.hidden = true;
       resetBike(w.trail.pose(s), speed);
     },
   });
 }
 
 // Solo en desarrollo: acceso desde la consola para depurar (no entra en el build).
-if (import.meta.env.DEV) Object.assign(window, { __game: { bike, resetBike, race, params, raceParams, trickParams, cameraParams, world } });
+if (import.meta.env.DEV) Object.assign(window, { __game: { bike, resetBike, race, store, recorder, ghostParams, params, raceParams, trickParams, cameraParams, world } });
 
 // --- Pausa y avisos ---
 const pauseEl = document.getElementById('pause')!;
@@ -323,6 +402,56 @@ function setPaused(p: boolean): void {
 }
 input.onFocusLost(() => setPaused(true));
 pauseEl.addEventListener('click', () => setPaused(false));
+
+// Diferencia con el récord al pasar un checkpoint, bajo el cronómetro (+ en rojo, - en verde).
+const splitEl = document.getElementById('race-split')!;
+let splitTimer = 0;
+function showSplit(d: Diff | null): void {
+  if (!d) return;
+  splitEl.textContent = d.text;
+  splitEl.className = d.kind;
+  splitEl.hidden = false;
+  splitTimer = ghostParams.splitShowTime;
+}
+
+// Avisos pequeños (récords descartados, almacenamiento lleno o bloqueado).
+const noticeEl = document.getElementById('notice')!;
+let noticeTimer = 0;
+function notice(text: string, seconds = 4): void {
+  noticeEl.textContent = text;
+  noticeEl.hidden = false;
+  noticeTimer = seconds;
+}
+
+// Sección "Récords" del panel F1: mostrar u ocultar el fantasma y borrar los récords del trail.
+const recordsInfo = document.createElement('div');
+recordsInfo.className = 'debug-note';
+function showRecordsInfo(): void {
+  if (!store) return;
+  const r = store.records;
+  recordsInfo.textContent =
+    r.bestTime === null && r.bestScore === null
+      ? `${store.trailId}: sin récords`
+      : `${store.trailId}: récord ${r.bestTime !== null ? formatTime(r.bestTime) : '—'}, ` +
+        `mejor puntuación ${r.bestScore ?? '—'}, fantasma ${r.ghost ? `${r.ghost.count} muestras` : 'no'}`;
+}
+if (store) {
+  const section = panel.addSection('Récords');
+  section.append(
+    recordsInfo,
+    panel.button('Mostrar / ocultar fantasma', () => {
+      ghostParams.showGhost = ghostParams.showGhost >= 0.5 ? 0 : 1;
+      panel.refresh();
+    }),
+    panel.button('Borrar récords de este trail', () => {
+      const warning = store.clear();
+      raceGhost = null;
+      raceSplits = [];
+      notice(warning ?? `Récords de ${store.trailId} borrados`);
+      showRecordsInfo();
+    }),
+  );
+}
 
 let flashTimer = 0;
 function flash(text: string, seconds: number): void {
@@ -425,8 +554,21 @@ function frame(now: number): void {
       bike.step(STEP, bi);
       acc -= STEP;
       steps++;
-      if (race && !bike.crashed) for (const e of race.step(STEP, bike.x, bike.z)) handleRaceEvent(e);
+      // Puntos de trucos de la run: cada aterrizaje en carrera suma lo que dio (0 si fue caída).
+      if (bike.landings !== scoredLandings) {
+        scoredLandings = bike.landings;
+        if (race?.state === 'running' && bike.tricks.lastResult) runScore += bike.tricks.lastResult.points;
+      }
+      let events: RaceEvent[] = [];
+      if (race && !bike.crashed) events = race.step(STEP, bike.x, bike.z);
       else if (race?.state === 'running') race.time += STEP; // caído, el cronómetro sigue
+      // Fantasma: pose de la bici con el tiempo del cronómetro; en la meta se cierra la grabación.
+      if (race && recorder.active) {
+        poseFromBike(bike, bike.forward, bike.up, ghostPose);
+        if (race.state === 'finished') runGhost = recorder.finish(race.time, ghostPose);
+        else recorder.push(race.time, ghostPose);
+      }
+      for (const e of events) handleRaceEvent(e);
     }
     if (steps === 6) acc = 0;
 
@@ -455,6 +597,16 @@ function frame(now: number): void {
   const frameDt = paused ? 0 : dt;
   model.update(renderPos, bike.forward, bike.up, frameDt, bike);
 
+  // Fantasma al ritmo del cronómetro (en la salida espera en la línea; tras tu meta sigue hasta la suya).
+  let ghostShown: GhostFrame | null = null;
+  if (race && raceGhost && race.state !== 'free') {
+    if (race.state === 'ready') ghostTime = 0;
+    else if (race.state === 'running') ghostTime = Math.max(0, race.time - (1 - alpha) * STEP);
+    else ghostTime += frameDt;
+    if (ghostTime <= raceGhost.duration + 0.5) ghostShown = raceGhost.frameAt(ghostTime, ghostFrame);
+  }
+  ghostModel.update(ghostShown, ghostParams);
+
   // La cámara sigue la dirección de avance, no la rotación de la bici en el aire.
   const travel = bike.travelYaw;
   rig.update(frameDt, renderPos, Math.sin(travel), Math.cos(travel), bike.totalSpeed, bike.grounded && !bike.crashed);
@@ -467,6 +619,14 @@ function frame(now: number): void {
   if (flashTimer > 0) {
     flashTimer -= dt;
     if (flashTimer <= 0) flashEl.hidden = true;
+  }
+  if (splitTimer > 0) {
+    splitTimer -= dt;
+    if (splitTimer <= 0) splitEl.hidden = true;
+  }
+  if (noticeTimer > 0) {
+    noticeTimer -= dt;
+    if (noticeTimer <= 0) noticeEl.hidden = true;
   }
 
   fpsFrames++;
@@ -481,6 +641,13 @@ function frame(now: number): void {
 
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
+}
+// Récords guardados del trail (con aviso si se descartan o no se pueden guardar).
+if (store) {
+  const warning = store.load();
+  if (warning) notice(warning, 6);
+  armGhost();
+  showRecordsInfo();
 }
 requestAnimationFrame(frame);
 

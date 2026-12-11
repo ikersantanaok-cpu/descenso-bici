@@ -8,17 +8,23 @@
   <body>
     <div id="loading">Cargando…</div>
     <div id="hud"></div>
-    <div id="race" hidden><div id="race-time"></div><div id="race-info"></div></div>
+    <div id="race" hidden><div id="race-time"></div><div id="race-info"></div><div id="race-split" hidden></div></div>
     <div id="result" hidden>
       <div class="result-box">
         <strong>¡Meta!</strong>
         <div id="result-time"></div>
+        <div class="record" id="result-time-record" hidden>Nuevo récord</div>
+        <div id="result-ghost"></div>
         <div id="result-medal"></div>
+        <div id="result-score"><span id="result-score-text"></span> <span class="record" id="result-score-record" hidden>Nuevo récord</span></div>
+        <div id="result-bests"></div>
         <div id="result-targets"></div>
+        <div id="result-note"></div>
         <button id="result-again" type="button">Repetir (Enter o R)</button>
       </div>
     </div>
     <div id="flash" hidden></div>
+    <div id="notice" hidden></div>
     <div id="trick" hidden></div>
     <div id="pause" hidden>
       <div class="pause-box">

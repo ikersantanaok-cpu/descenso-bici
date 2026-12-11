@@ -187,3 +187,13 @@ export const reliefParams = {
   wallHeight: 2, // m de la pared de tierra o roca baja por fuera de las bermas muy peraltadas
   wallMinBerm: 35, // grados de peralte desde los que una berma lleva pared por fuera
 };
+
+/** Fantasma del mejor tiempo (H5). */
+export const ghostParams = {
+  showGhost: 1, // 1 = se ve el fantasma; 0 = oculto (también con el botón de la sección Récords)
+  ghostOpacity: 0.35, // opacidad del fantasma (0 = invisible, 1 = opaco)
+  ghostBlinkTime: 0.5, // s que parpadea el fantasma tras un teletransporte (cuando reapareció tras una caída)
+  splitShowTime: 2.5, // s que se ve la diferencia con el récord al pasar un checkpoint
+};
+
+export type GhostParams = typeof ghostParams;

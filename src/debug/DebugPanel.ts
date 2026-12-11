@@ -25,6 +25,10 @@ const RANGES: Record<string, [number, number, number]> = {
   respawnSpeed: [0, 15, 0.5],
   crashRespawnDelay: [0, 1, 0.05],
   resetHoldTime: [0.2, 2, 0.05],
+  showGhost: [0, 1, 1],
+  ghostOpacity: [0, 1, 0.01],
+  ghostBlinkTime: [0, 2, 0.05],
+  splitShowTime: [0.5, 6, 0.1],
   sunIntensity: [0, 6, 0.1],
   sunElevation: [5, 90, 1],
   sunAzimuth: [0, 360, 5],
@@ -202,6 +206,11 @@ export class DebugPanel {
     this.el.hidden = !this.el.hidden;
   }
 
+  /** Vuelve a leer los valores de todos los sliders (si se cambiaron desde fuera del panel). */
+  refresh(): void {
+    for (const r of this.refreshers) r();
+  }
+
   /** Sección plegable extra al final del panel (por ejemplo, el editor de saltos). */
   addSection(name: string): HTMLDetailsElement {
     const section = document.createElement('details');
@@ -287,6 +296,7 @@ export class DebugPanel {
       Luz: 'lightParams',
       'Color del terreno': 'terrainColorParams',
       Relieve: 'reliefParams',
+      Fantasma: 'ghostParams',
     };
     const text = Object.entries(this.groups)
       .map(([name, obj]) => {
