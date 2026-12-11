@@ -116,18 +116,21 @@ describe('trucos en la Bike', () => {
   const big: BikeParams = { ...params, jumpImpulse: 8 };
   const flat: HeightField = { height: () => 0 };
 
-  /** Salta en llano y mantiene `input` mientras `when(t)` (t = s desde el despegue). */
-  function jump(input: Partial<TrickInput>, when: (t: number) => boolean): Bike {
+  /** Salta en llano (~1,6 s de vuelo) y mantiene `input` mientras `when(t, bike)` (t = s desde el despegue). */
+  function jump(input: Partial<TrickInput>, when: (t: number, b: Bike) => boolean): Bike {
     const bike = new Bike(flat, big);
     bike.reset(0, 0, 0, 8);
     bike.step(DT, { ...NO_INPUT, jump: true });
     let t = DT;
     while (!bike.grounded && t < 4) {
-      bike.step(DT, { ...NO_INPUT, tricks: when(t) ? { ...NO_TRICKS, ...input } : NO_TRICKS });
+      bike.step(DT, { ...NO_INPUT, tricks: when(t, bike) ? { ...NO_TRICKS, ...input } : NO_TRICKS });
       t += DT;
     }
     return bike;
   }
+
+  /** Pulsado hasta que falten `lead` s para tocar suelo. */
+  const untilBefore = (lead: number) => (_t: number, b: Bike) => b.timeToLand === null || b.timeToLand > lead;
 
   it('los trucos no cambian la trayectoria', () => {
     const plain = jump({}, () => false);
@@ -138,26 +141,72 @@ describe('trucos en la Bike', () => {
     expect(whip.speed).toBeCloseTo(plain.speed, 9);
   });
 
-  it('un whip soltado a tiempo aterriza limpio y suma los puntos', () => {
-    const bike = jump({ whip: 1 }, (t) => t < 0.8);
-    expect(bike.lastLanding!.zone).toBe('limpio');
-    expect(bike.tricks.lastResult!.names).toEqual(['whip']);
-    expect(bike.tricks.lastResult!.points).toBeGreaterThan(0);
-    expect(bike.tricks.lastResult!.points).toBe(bike.tricks.lastResult!.raw);
+  describe('aterrizar con whip', () => {
+    it('soltado a tiempo: limpio y suma los puntos', () => {
+      const bike = jump({ whip: 1 }, (t) => t < 0.8);
+      expect(bike.lastLanding!.zone).toBe('limpio');
+      expect(bike.tricks.lastResult!.names).toEqual(['whip']);
+      expect(bike.tricks.lastResult!.points).toBeGreaterThan(0);
+      expect(bike.tricks.lastResult!.points).toBe(bike.tricks.lastResult!.raw);
+    });
+
+    it('soltado justo antes, con un resto pequeño: sucio y mitad de puntos', () => {
+      // Soltado 0,06 s antes de tocar: le queda algo más de la mitad del camino de vuelta.
+      const bike = jump({ whip: 1 }, untilBefore(0.06));
+      expect(bike.crashed).toBeNull();
+      expect(bike.tricks.whipFraction).toBeGreaterThan(0);
+      expect(bike.lastLanding!.zone).toBe('sucio');
+      const r = bike.tricks.lastResult!;
+      expect(r.points).toBe(Math.round(r.raw * tp.trickDirtyFactor));
+    });
+
+    it('pulsado tan tarde que la bici casi no se ha torcido: sucio, no caída', () => {
+      // Pulsado solo los últimos 0,07 s: menos de la mitad del whip.
+      const bike = jump({ whip: 1 }, (_t, b) => b.timeToLand !== null && b.timeToLand < 0.07);
+      expect(bike.tricks.whipFraction).toBeLessThan(tp.trickCrashFraction);
+      expect(bike.crashed).toBeNull();
+    });
+
+    it('pulsado hasta el suelo: caída por truco y se pierden los puntos', () => {
+      const bike = jump({ whip: 1 }, () => true);
+      expect(bike.crashed).toBe('truco');
+      expect(bike.lastLanding!.zone).toBe('caida');
+      expect(bike.tricks.lastResult!.raw).toBeGreaterThan(0);
+      expect(bike.tricks.lastResult!.points).toBe(0);
+    });
+
+    it('trickCrashFraction es un parámetro: a 1, solo un whip completo tira', () => {
+      const bike = new Bike(flat, big, { ...tp, trickCrashFraction: 1 });
+      bike.reset(0, 0, 0, 8);
+      bike.step(DT, { ...NO_INPUT, jump: true });
+      // Pulsado los últimos 0,15 s: más de la mitad, menos del total.
+      while (!bike.grounded) {
+        const on = bike.timeToLand !== null && bike.timeToLand < 0.15;
+        bike.step(DT, { ...NO_INPUT, tricks: on ? { ...NO_TRICKS, whip: 1 } : NO_TRICKS });
+      }
+      expect(bike.tricks.whipFraction).toBeGreaterThan(0.5);
+      expect(bike.tricks.whipFraction).toBeLessThan(1);
+      expect(bike.crashed).toBeNull();
+    });
   });
 
-  it('tocar suelo con el tabletop puesto es sucio (mitad de puntos), nunca caída', () => {
+  it('tabletop pulsado hasta el suelo: caída por truco', () => {
     const bike = jump({ tabletop: true }, () => true);
-    expect(bike.crashed).toBeNull();
-    expect(bike.lastLanding!.zone).toBe('sucio');
-    const r = bike.tricks.lastResult!;
-    expect(r.points).toBe(Math.round(r.raw * tp.trickDirtyFactor));
+    expect(bike.crashed).toBe('truco');
+    expect(bike.tricks.lastResult!.points).toBe(0);
   });
 
-  it('tocar suelo con whip y tabletop a la vez sigue sin ser caída', () => {
-    const bike = jump({ whip: 1, tabletop: true }, () => true);
+  it('tabletop soltado justo antes: sucio, no caída', () => {
+    const bike = jump({ tabletop: true }, untilBefore(0.06));
     expect(bike.crashed).toBeNull();
     expect(bike.lastLanding!.zone).toBe('sucio');
+  });
+
+  it('el no-hander pulsado hasta el suelo no cambia nada: limpio', () => {
+    const bike = jump({ noHander: true }, () => true);
+    expect(bike.crashed).toBeNull();
+    expect(bike.lastLanding!.zone).toBe('limpio');
+    expect(bike.tricks.lastResult!.points).toBeGreaterThan(0);
   });
 
   it('una caída de verdad pierde los puntos del salto', () => {
@@ -171,8 +220,8 @@ describe('trucos en la Bike', () => {
     expect(bike.tricks.lastResult!.points).toBe(0);
   });
 
-  it('en el suelo el truco termina de volver a 0', () => {
-    const bike = jump({ tabletop: true }, () => true);
+  it('en el suelo, lo que queda de un truco soltado termina de volver a 0', () => {
+    const bike = jump({ whip: 1 }, untilBefore(0.06));
     expect(bike.tricks.rollOffset).toBeGreaterThan(0);
     for (let i = 0; i < (tp.trickOutTime + 0.05) / DT; i++) bike.step(DT, NO_INPUT);
     expect(bike.tricks.rollOffset).toBe(0);

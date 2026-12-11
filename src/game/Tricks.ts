@@ -1,8 +1,9 @@
 /**
  * Trucos mínimos con las flechas (versión reducida adelantada del H6): whip, tabletop y no-hander.
  * Lógica pura, sin render. Los trucos son solo un desplazamiento visual del modelo: no cambian la
- * velocidad ni la trayectoria. Lo único que tocan de la física es el aterrizaje: si queda algo
- * del truco al tocar suelo, cuenta como error lateral y de rumbo (sin llegar a caída).
+ * velocidad ni la trayectoria. Lo único que tocan de la física es el aterrizaje: si tocas suelo con
+ * el whip o el tabletop aún pulsado y la bici torcida más de trickCrashFraction del máximo, es
+ * caída; si no, lo que quede del truco cuenta como error lateral y de rumbo (como mucho, sucio).
  */
 import type { LandingErrors, LandingZone } from './Landing';
 import { trickParams as defaultTrickParams, type TrickParams } from './params';
@@ -56,6 +57,9 @@ export class Tricks {
   whip = 0;
   tabletop = 0;
   noHander = 0;
+  /** Tecla del whip y del tabletop pulsada ahora mismo en el aire. */
+  whipHeld = false;
+  tabletopHeld = false;
   /** Segundos que se ha mantenido cada tecla en el aire en el salto actual. */
   readonly held: Record<TrickName, number> = { whip: 0, tabletop: 0, noHander: 0 };
   /** Resultado del último aterrizaje. */
@@ -67,6 +71,7 @@ export class Tricks {
 
   reset(): void {
     this.whip = this.tabletop = this.noHander = 0;
+    this.whipHeld = this.tabletopHeld = false;
     this.clearHeld();
     this.lastResult = null;
   }
@@ -81,6 +86,8 @@ export class Tricks {
     const whipIn = airborne ? Math.sign(input.whip) : 0;
     const tableIn = airborne && input.tabletop ? 1 : 0;
     const handsIn = airborne && input.noHander ? 1 : 0;
+    this.whipHeld = whipIn !== 0;
+    this.tabletopHeld = tableIn === 1;
     this.whip = drive(this.whip, whipIn, dt, this.p);
     this.tabletop = drive(this.tabletop, tableIn, dt, this.p);
     this.noHander = drive(this.noHander, handsIn, dt, this.p);
@@ -119,6 +126,24 @@ export class Tricks {
     const w = Math.sign(this.whip) * smooth(clamp(Math.abs(this.whip), 0, 1)) * this.p.whipRoll;
     const t = smooth(clamp(this.tabletop, 0, 1)) * this.p.tabletopRoll;
     return w + t + 0;
+  }
+
+  /** Fracción del máximo a la que está el whip y el tabletop (lo que se ve), de 0 a 1. */
+  get whipFraction(): number {
+    return smooth(clamp(Math.abs(this.whip), 0, 1));
+  }
+  get tabletopFraction(): number {
+    return smooth(clamp(this.tabletop, 0, 1));
+  }
+
+  /**
+   * ¿Caída al tocar suelo ahora? Solo con la tecla del whip o del tabletop aún pulsada y el truco
+   * a trickCrashFraction del máximo o más. Soltada a tiempo (aunque quede algo), o pulsada tan
+   * tarde que apenas se ha torcido, no es caída. El no-hander nunca tira.
+   */
+  crashesOnLanding(): boolean {
+    const f = this.p.trickCrashFraction;
+    return (this.whipHeld && this.whipFraction >= f) || (this.tabletopHeld && this.tabletopFraction >= f);
   }
 
   /** Lo que queda de truco al tocar suelo, como error de aterrizaje. */

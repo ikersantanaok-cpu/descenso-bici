@@ -68,6 +68,7 @@ export const trickParams = {
   tabletopPoints: 200,
   noHanderPoints: 150,
   trickDirtyFactor: 0.5, // parte de los puntos que se queda en un aterrizaje sucio
+  trickCrashFraction: 0.5, // whip o tabletop aún pulsado al tocar suelo y torcido más que esto del máximo: caída
 };
 
 export type TrickParams = typeof trickParams;

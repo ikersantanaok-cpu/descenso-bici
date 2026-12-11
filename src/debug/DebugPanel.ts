@@ -50,6 +50,7 @@ const RANGES: Record<string, [number, number, number]> = {
   tabletopPoints: [0, 1000, 10],
   noHanderPoints: [0, 1000, 10],
   trickDirtyFactor: [0, 1, 0.05],
+  trickCrashFraction: [0, 1, 0.05],
   landCleanPitch: [0, 90, 1],
   landCleanRoll: [0, 90, 1],
   landCleanYaw: [0, 120, 1],

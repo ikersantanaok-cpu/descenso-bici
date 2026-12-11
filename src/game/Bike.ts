@@ -22,7 +22,8 @@ export interface BikeInput {
 export const NO_INPUT: BikeInput = { steer: 0, forward: false, back: false, crouch: false, jump: false };
 
 export type TakeoffCause = 'cresta' | 'salto' | 'cresta+salto';
-export type CrashReason = LandingAxis;
+/** Eje del error, o 'truco' si tocas suelo con el whip o el tabletop aún pulsado. */
+export type CrashReason = LandingAxis | 'truco';
 
 export interface TakeoffInfo {
   cause: TakeoffCause;
@@ -472,13 +473,18 @@ export class Bike {
     const n = groundNormal(this.ground, this.x, this.z, p.curvatureSampleStep);
     const impact = -(this.vx * n.x + this.vy * n.y + this.vz * n.z);
 
-    // Lo que quede de un whip o tabletop cuenta como error lateral y de rumbo, sin llegar a caída.
-    const res = landingZone(
+    // Lo que quede de un whip o tabletop ya soltado cuenta como error lateral y de rumbo, sin
+    // llegar a caída. Con la tecla aún pulsada y el truco a medio hacer o más, es caída.
+    let res = landingZone(
       { pitch: pitchError / DEG, roll: rollError / DEG, yaw: yawError / DEG },
       p,
       this.tricks.residue(),
     );
-    const crash: CrashReason | null = res.zone === 'caida' ? res.axis : null;
+    let crash: CrashReason | null = res.zone === 'caida' ? res.axis : null;
+    if (!crash && this.tricks.crashesOnLanding()) {
+      crash = 'truco';
+      res = { zone: 'caida', severity: 1, axis: res.axis, speedLoss: 0 };
+    }
     this.tricks.land(res.zone);
 
     this.lastAirTime = this.airTime;
