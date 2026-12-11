@@ -86,14 +86,34 @@ export const cameraParams = {
   followLateral: 9, // rapidez del seguimiento en horizontal (1/s)
   followVertical: 5, // rapidez del seguimiento en altura (1/s), más lento
   groundClearance: 0.5, // m mínimos por encima del suelo
-  fovMin: 70, // grados, parado o despacio
-  fovMax: 90, // grados, a toda velocidad
-  fovSpeedMin: 5, // m/s a partir de los que el FOV empieza a subir
-  fovSpeedMax: 20, // m/s en los que llega a fovMax
+  // Sensación de velocidad: todo crece con la velocidad hasta fovRefSpeed.
+  fovBase: 70, // grados, parado
+  fovMax: 82, // grados, a fovRefSpeed o más
+  fovRefSpeed: 18, // m/s (65 km/h) de referencia: a esta velocidad el FOV, el retraso y la vibración son máximos
   fovRate: 3, // 1/s, suavizado del FOV
-  shakeImpactMin: 5, // m/s de impacto a partir de los que la cámara se sacude
+  speedLag: 0.8, // m que la cámara se queda más atrás a fovRefSpeed (se nota que tira de ti)
+  speedShake: 0.025, // m de vibración de la cámara a fovRefSpeed rodando por el suelo (0 = nada)
+  speedShakeMin: 8, // m/s a partir de los que empieza la vibración
+  shakeImpactMin: 5, // m/s de impacto a partir de los que la cámara se sacude al aterrizar
   shakePerImpact: 0.03, // m de sacudida por cada m/s de impacto por encima del mínimo
   shakeDecay: 9, // 1/s, rapidez con la que se apaga la sacudida
+  landingDip: 0.06, // m que baja la cámara al aterrizar por cada m/s de impacto por encima de landingDipMin
+  landingDipMin: 2, // m/s de impacto a partir de los que la cámara se hunde
+  landingDipMax: 0.5, // m como mucho de hundimiento
+  landingDipStiffness: 9, // 1/s, rapidez con la que la cámara vuelve tras el golpe
+};
+
+/** Partículas de velocidad: polvo de la rueda trasera y rayas de viento. */
+export const fxParams = {
+  particles: 1, // 1 = polvo y viento encendidos; 0 = apagados
+  dustRate: 90, // partículas de polvo por segundo a fovRefSpeed rodando por el suelo
+  dustMinSpeed: 6, // m/s a partir de los que la rueda levanta polvo
+  dustLife: 0.8, // s que dura una partícula de polvo
+  landingDust: 4, // partículas de polvo por cada m/s de impacto al aterrizar
+  windRate: 40, // rayas de viento por segundo a fovRefSpeed
+  windMinSpeed: 9, // m/s a partir de los que aparecen las rayas de viento
+  windOpacity: 0.35, // opacidad máxima de las rayas de viento
+  windLength: 0.08, // s de recorrido que mide cada raya (más largo = más velocidad aparente)
 };
 
 export const renderParams = {

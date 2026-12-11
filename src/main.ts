@@ -7,6 +7,7 @@ import { CameraRig } from './game/CameraRig';
 import { Input } from './game/Input';
 import {
   cameraParams,
+  fxParams,
   lightParams,
   params,
   raceParams,
@@ -18,6 +19,7 @@ import { formatTime, HoldKey, Race, type RaceEvent } from './game/Race';
 import { TRICK_LABEL } from './game/Tricks';
 import { BikeModel } from './render/BikeModel';
 import { Environment } from './render/Environment';
+import { SpeedFx } from './render/SpeedFx';
 import flowTrail from './trails/flow.json';
 import testTrail from './trails/test.json';
 import type { HeightField } from './world/Ground';
@@ -36,7 +38,7 @@ renderer.shadowMap.type = THREE.PCFShadowMap; // con shadow.radius para el borde
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(cameraParams.fovMin, window.innerWidth / window.innerHeight, 0.1, 400);
+const camera = new THREE.PerspectiveCamera(cameraParams.fovBase, window.innerWidth / window.innerHeight, 0.1, 400);
 // Cielo, sol, luz ambiente y niebla (lightParams, en vivo desde F1).
 const env = new Environment(scene);
 
@@ -105,6 +107,9 @@ const bike = new Bike(ground);
 const model = new BikeModel();
 scene.add(model.group);
 const rig = new CameraRig(camera, ground);
+// Polvo de la rueda y rayas de viento (fxParams).
+const fx = new SpeedFx(ground);
+scene.add(fx.group);
 const input = new Input();
 const panel = new DebugPanel(
   {
@@ -113,6 +118,7 @@ const panel = new DebugPanel(
     Trucos: trickParams,
     Cámara: cameraParams,
     Render: renderParams,
+    Velocidad: fxParams,
     Luz: lightParams,
     'Color del terreno': terrainColorParams,
   },
@@ -137,7 +143,8 @@ function resetBike(pose = startPose(), speed = 0, release = true): void {
   prev.z = bike.z;
   seenLandings = bike.landings;
   model.update(bike, bike.forward, bike.up, 0, bike, true);
-  rig.update(0, bike, Math.sin(bike.yaw), Math.cos(bike.yaw), 0, true);
+  rig.update(0, bike, Math.sin(bike.yaw), Math.cos(bike.yaw), 0, true, true);
+  fx.clear();
 }
 resetBike();
 
@@ -409,7 +416,10 @@ function frame(now: number): void {
 
     if (bike.landings !== seenLandings) {
       seenLandings = bike.landings;
-      if (bike.lastLanding) rig.landingImpact(bike.lastLanding.impact);
+      if (bike.lastLanding) {
+        rig.landingImpact(bike.lastLanding.impact);
+        fx.landing(bike.lastLanding.impact, bike.x, bike.y, bike.z);
+      }
       showTrickResult();
     }
     if (bike.crashed && race?.state !== 'finished') {
@@ -431,7 +441,8 @@ function frame(now: number): void {
 
   // La cámara sigue la dirección de avance, no la rotación de la bici en el aire.
   const travel = bike.travelYaw;
-  rig.update(frameDt, renderPos, Math.sin(travel), Math.cos(travel), bike.totalSpeed);
+  rig.update(frameDt, renderPos, Math.sin(travel), Math.cos(travel), bike.totalSpeed, bike.grounded && !bike.crashed);
+  fx.update(frameDt, renderPos, bike, Math.sin(travel), Math.cos(travel));
 
   world?.updateVisibility(renderPos.x, renderPos.z, lightParams.fogFar, lightParams.terrainShadows >= 0.5);
   env.update(renderPos, camera.position);

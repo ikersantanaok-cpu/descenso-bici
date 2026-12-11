@@ -422,11 +422,11 @@ Publicación:
   - Pieza 1, bermas que sujetan (física): hecha y probada por Iker ("las bermas se sienten bien").
   - Pieza 2, trail Flow (geometría y obstáculos): hecha. 834 m hasta la meta, 9 bermas variadas (suaves de 20-25°, marcadas de 35-42°, una S y una de 180°), rollers, 5 tables y un double; dos bermas acaban directas en un salto o en los rollers. Vallas, carteles, arco de salida y de meta. Se carga por defecto; `?pista=h3` y `?pista=pruebas` siguen disponibles.
   - Pieza 3, la carrera: hecha y probada por Iker. Espera en la salida hasta W o Espacio, cronómetro, checkpoints por progreso, fuera de límites, meta con medalla y pantalla de resultado, R y mantener R, reaparición rodando a `respawnSpeed` y drop-in de salida. Parámetros en F1, grupo Carrera.
-- Pulido visual en la rama `pulido-visual`: 3 piezas (4 luz y color, 5 sensación de velocidad, 6 relieve del entorno). Pieza 4 hecha; 5 y 6 en curso.
+- Pulido visual en la rama `pulido-visual`: 3 piezas (4 luz y color, 5 sensación de velocidad, 6 relieve del entorno). Piezas 4 y 5 hechas; 6 en curso.
 - H6: solo los trucos básicos adelantados (whip, tabletop, no-hander, con choque si aterrizas con whip o tabletop pulsado).
 - H5 y H7 a H11: sin empezar.
 
-Siguiente paso: piezas 5 y 6 del pulido visual en la rama `pulido-visual`.
+Siguiente paso: pieza 6 del pulido visual (relieve del entorno) en la rama `pulido-visual`.
 
 ## Hitos como checklist
 
@@ -510,10 +510,12 @@ Listo cuando: puedes terminar el Flow en menos de 80 s y quieres repetirlo.
 
 ### Pulido visual (rama `pulido-visual`, entre el H4 y el H5)
 - [x] Pieza 4: luz y color
-- [ ] Pieza 5: sensación de velocidad
+- [x] Pieza 5: sensación de velocidad
 - [ ] Pieza 6: relieve del terreno de alrededor
 
 Decisión sobre la luz (pieza 4): `src/render/Environment.ts` lleva cielo, sol, luz ambiente y niebla, y lee `lightParams` cada frame (F1, grupo Luz). Sol más bajo (35°) y más fuerte (2,8) con luz de cielo y suelo más suave (0,9, azulada arriba y marrón abajo), así las laderas que miran al sol y las que no se distinguen. Sombras PCF con borde suave (`shadowSoftness`) en una caja de 60 m alrededor de la bici, pegada a la rejilla de texels para que no tiemblen; proyectan sombra la bici, los árboles y el relieve del terreno (`terrainShadows` lo apaga). Three r187 ya no tiene PCFSoftShadowMap, por eso PCF con radio. El cielo es una esfera con degradado de azul arriba al color del horizonte; la niebla tiene el color del horizonte, empieza a 40 m y tapa del todo a 200 m, y los chunks que quedan enteros detrás de la niebla no se dibujan (antes el corte era fijo a 215 m). Color del terreno (`src/world/terrainColor.ts`, F1 grupo "Color del terreno", que regenera la malla al soltar un slider): ruido de valor por cara con manchas de hierba clara y oscura, hierba seca, parches de tierra oscura y de piedra, y piedra en las caras de más de `stoneSlope` (30°). Sin texturas.
+
+Decisión sobre la sensación de velocidad (pieza 5): todo crece con la velocidad hasta `fovRefSpeed` (18 m/s, 65 km/h) con una curva suave (`src/game/cameraFeel.ts`). El FOV va de `fovBase` 70° a `fovMax` 82° (antes 70-90°, se pidió que subiera solo un poco). La cámara se queda `speedLag` 0,8 m más atrás y, rodando por el suelo por encima de `speedShakeMin` (8 m/s), vibra hasta `speedShake` 2,5 cm con senos de frecuencias distintas (no aleatoria, para que no maree). Al aterrizar, además de la sacudida que ya había, la cámara se hunde `landingDip` 6 cm por cada m/s de impacto por encima de 2 m/s (máximo 0,5 m) y vuelve con un muelle sin rebote. Partículas (`src/render/SpeedFx.ts`, F1 grupo Velocidad, `particles` 0 las apaga): polvo de la rueda trasera desde 6 m/s y al aterrizar (puntos, como mucho 256) y rayas de viento quietas por delante de la bici desde 9 m/s, que al pasar parecen correr hacia atrás (líneas, como mucho 64). Dos draw calls en total.
 
 ### H5. Fantasma y récords
 - [ ] Grabación y reproducción del fantasma, con interpolación y teletransportes marcados
