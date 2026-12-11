@@ -107,7 +107,7 @@ Caerse tiene tres causas: aterrizar torcido, chocar a mucha velocidad contra un 
 
 ## Controles de teclado y tricks
 
-Solo hay teclado, así que cada tecla vale para dos cosas según estés en el suelo o en el aire. La mano izquierda maneja la bici (WASD y Shift) y la derecha hace los tricks (flechas).
+Solo hay teclado, así que cada tecla vale para dos cosas según estés en el suelo o en el aire. La mano izquierda maneja la bici (WASD y Shift) y hace las poses (Z y X); la derecha hace las rotaciones (flechas). C queda reservada para las poses nuevas del H12.
 
 | Tecla | En el suelo | En el aire |
 |---|---|---|
@@ -117,8 +117,11 @@ Solo hay teclado, así que cada tecla vale para dos cosas según estés en el su
 | Espacio | Saltar, al pulsar | Nada |
 | Shift | Agacharse. En la bajada de un roller, pump | Nada |
 | Flecha izquierda / derecha | Nada | Whip (la bici se tumba hacia un lado) |
-| Flecha arriba | Nada | Tabletop |
-| Flecha abajo | Nada | No-hander (soltar el manillar) |
+| Flecha arriba | Nada | Frontflip, mantenida |
+| Flecha abajo | Nada | Backflip, mantenida |
+| Z | Nada | Tabletop |
+| X | Nada | No-hander (soltar el manillar) |
+| C | Nada (reservada) | Nada (reservada para el H12) |
 | R | Reinicio instantáneo | Reinicio instantáneo |
 | Esc | Pausa | Pausa |
 
@@ -427,6 +430,7 @@ Publicación:
   - Pieza C, HUD y resultados: hecha. Abajo en el centro, en el aire, el truco o el combo ("Whip + Tabletop x1,5") y los puntos del salto; al aterrizar, los puntos cobrados en verde, a medias en amarillo (sucio) o perdidos en rojo (caída) durante `trickTextTime` s. Total de la run bajo el cronómetro ("1.250 pts"). Resultados y récord de puntos usan el total nuevo.
 - Corrección del H6 (rama `h6-tricks`), tras la primera prueba de Iker:
   - Pieza A, el 360 no puntuaba: hecha. A/D pulsada al despegar ya no se bloquea hasta soltarla; empieza a girar tras `airHeldYawDelay` (0,15 s). W/S siguen bloqueadas.
+  - Pieza B0, reasignación de controles: hecha. Tabletop en Z, no-hander en X, C reservada; ↑ / ↓ quedan para los flips (pieza B). Ayuda en pantalla actualizada.
 - H7 a H11: sin empezar.
 
 Siguiente paso: que Iker pruebe el H6 en la rama `h6-tricks` (trucos y combos en los tables del Flow, un 360 saltando con Espacio, aterrizajes limpio, sucio y caída, total bajo el cronómetro y en los resultados) y ajuste en F1 el grupo Trucos. Con su visto bueno, fusionar en `main` y seguir con el H7.
@@ -555,6 +559,8 @@ Decisión sobre el giro 360° (H6, pieza B): `completedSpins` y `landedSpins` en
 Decisión sobre el HUD de trucos (H6, pieza C): textos en `src/game/trickHud.ts` (con tests) y `RunScore` para el total de la run, que es lo que usan la pantalla de resultados y el récord de puntos del H5. El texto de trucos se movió de debajo del centro a abajo del todo, encima de la ayuda, para no tapar el camino; en el aire muestra los trucos hechos con el combo que llevan y los puntos que se cobrarían ahora (los que aún no llegan a su tiempo mínimo de aire salen con su nombre pero sin sumar todavía).
 
 Corrección del 360 (H6, corrección pieza A): Iker hacía 360 y no puntuaban. Causa: la regla del H2 "teclas pulsadas al despegar no actúan hasta soltarlas" también bloqueaba A/D, así que saltando con A o D ya pulsada el giro se quedaba en 0° todo el vuelo (medido: 1,6 s de aire, 0° girados); soltando y volviendo a pulsar se perdían décimas y la rampa de 0,25 s no dejaba completar la vuelta. El auto-enderezado del rumbo no peleaba (solo actúa sin A/D y con menos de 45° de error) y el conteo (vuelta desde 325°, aterrizaje con rumbo a menos de 35°) era correcto. Arreglo: W/S siguen bloqueadas hasta soltarlas; A/D pulsada al despegar empieza a girar tras `airHeldYawDelay` (0,15 s, F1). Con A mantenida desde antes del labio y Espacio, el 360 sale limpio en todos los saltos del Flow. Riesgo: salir de una curva con A/D aún pulsada ahora gira la bici en el aire. Medido en un salto de ~1 s: soltando hasta 0,35 s tras despegar quedan como mucho 17° y el auto-enderezado lo deja limpio; a 0,4 s son ~80° (sucio), y desde ~0,6 s, caída. Lo mitigan los 0,15 s de espera, la zona limpia de 35° más el auto-enderezado hasta 45°, el sucio hasta 110° y que los saltos van en recta (el validador exige radio de más de 80 m del labio al aterrizaje). Si molesta, subir `airHeldYawDelay`.
+
+Reasignación de controles de trucos (H6, corrección pieza B0): flechas = rotaciones, Z / X = poses. ← / → siguen siendo el whip; ↑ y ↓ pasan a frontflip y backflip (pieza B); el tabletop pasa de ↑ a Z y el no-hander de ↓ a X, con los mismos topes, puntos y reglas de aterrizaje (caída si se tocan suelo con el tabletop pulsado a medio hacer o más). C queda reservada, sin función (el juego ni la captura). Z, X y C no hacen nada en el suelo y no tocan A/D en el aire. W/S siguen siendo el cabeceo normal y mantienen la regla de "pulsadas al despegar, no cuentan hasta soltarlas". Se usa `event.code`, así que van por posición física en cualquier distribución.
 
 ### H7. Trail 2: Jumps
 - [ ] Tramos de madera, double, gap y berma de madera

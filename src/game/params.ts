@@ -66,14 +66,14 @@ export type BikeParams = typeof params;
 export const trickParams = {
   whipRoll: 65, // grados que se tumba la bici en el whip (← / →), tope duro 90
   whipYaw: 40, // grados que gira la bici sobre su eje vertical en el whip, tope duro 90
-  tabletopRoll: 80, // grados que se tumba la bici en el tabletop (↑)
+  tabletopRoll: 80, // grados que se tumba la bici en el tabletop (Z)
   trickInTime: 0.25, // s para llegar al truco completo
   trickOutTime: 0.2, // s para volver a 0 al soltar la tecla
   trickMinHold: 0.15, // s mínimos con la tecla pulsada para que el truco cuente
   // Puntos (H6). Puntos del salto = suma de base × multiplicador de aire × combo; se cobran al aterrizar.
   whipBase: 100, // puntos base del whip (← / →)
-  tabletopBase: 150, // puntos base del tabletop (↑)
-  noHanderBase: 120, // puntos base del no-hander (↓)
+  tabletopBase: 150, // puntos base del tabletop (Z)
+  noHanderBase: 120, // puntos base del no-hander (X)
   spinBase: 300, // puntos base del giro 360° (A/D en el aire), por cada vuelta completa
   whipMinAir: 0.4, // s mínimos de aire del salto para que el whip cuente
   tabletopMinAir: 0.5, // s mínimos de aire para el tabletop
@@ -142,7 +142,7 @@ export const renderParams = {
   airExtendHeight: 0.06, // m que se estira antes de aterrizar
   airExtendLead: 0.25, // s antes de tocar suelo en los que empieza a estirarse
   airPoseRate: 9, // 1/s, rapidez del cambio de pose
-  noHanderArmAngle: 95, // grados que levanta los brazos en el no-hander (↓)
+  noHanderArmAngle: 95, // grados que levanta los brazos en el no-hander (X)
 };
 
 /** Carrera: salida, reaparición y tecla R. */

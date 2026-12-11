@@ -45,9 +45,9 @@ export interface JumpScore {
 export interface TrickInput {
   /** -1 whip a la izquierda (←), +1 a la derecha (→). */
   whip: number;
-  /** ↑ */
+  /** Z */
   tabletop: boolean;
-  /** ↓ */
+  /** X */
   noHander: boolean;
 }
 

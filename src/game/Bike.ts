@@ -15,7 +15,7 @@ export interface BikeInput {
   crouch: boolean;
   /** Espacio pulsado en este paso (flanco, no mantenido). */
   jump: boolean;
-  /** Flechas: whip, tabletop y no-hander. Solo actúan en el aire y no cambian la física. */
+  /** Trucos: ← / → whip, Z tabletop, X no-hander. Solo actúan en el aire y no cambian la física. */
   tricks?: TrickInput;
 }
 

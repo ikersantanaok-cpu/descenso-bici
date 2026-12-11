@@ -156,3 +156,31 @@ describe('360 con A/D mantenida en los saltos del Flow (Espacio en el labio)', (
     }
   });
 });
+
+describe('Z / X (tabletop y no-hander) frente a A/D', () => {
+  it('en el suelo no hacen nada: misma trayectoria y ninguna pose', () => {
+    const a = new Bike(flat, params);
+    const b = new Bike(flat, params);
+    a.reset(0, 0, 0, 8);
+    b.reset(0, 0, 0, 8);
+    for (let i = 0; i < 60; i++) {
+      a.step(DT, { ...NO_INPUT, steer: 1, tricks: { whip: 0, tabletop: true, noHander: true } });
+      b.step(DT, { ...NO_INPUT, steer: 1 });
+    }
+    expect(a.x).toBe(b.x);
+    expect(a.yaw).toBe(b.yaw);
+    expect(a.tricks.tabletop).toBe(0);
+    expect(a.tricks.noHander).toBe(0);
+  });
+
+  it('en el aire no cambian el giro con A/D', () => {
+    const run = (poses: boolean) => {
+      const bike = new Bike(flat, big);
+      bike.reset(0, 0, 0, 8);
+      bike.step(DT, { ...NO_INPUT, jump: true });
+      for (let i = 0; i < 40; i++) bike.step(DT, { ...NO_INPUT, steer: -1, tricks: { whip: 0, tabletop: poses, noHander: poses } });
+      return bike.airSpin;
+    };
+    expect(run(true)).toBe(run(false));
+  });
+});

@@ -66,3 +66,41 @@ describe('Input', () => {
     expect(input.consumePressed('jump')).toBe(false);
   });
 });
+
+describe('mapa de trucos (flechas = rotaciones, Z / X = poses, C reservada)', () => {
+  it('← / → whip, ↑ frontflip, ↓ backflip', () => {
+    const { input, key } = setup();
+    for (const [code, action] of [
+      ['ArrowLeft', 'trickLeft'],
+      ['ArrowRight', 'trickRight'],
+      ['ArrowUp', 'flipFront'],
+      ['ArrowDown', 'flipBack'],
+    ] as const) {
+      key('keydown', code);
+      expect(input.isDown(action)).toBe(true);
+      key('keyup', code);
+      expect(input.isDown(action)).toBe(false);
+    }
+  });
+
+  it('Z tabletop y X no-hander; no tocan la dirección', () => {
+    const { input, key } = setup();
+    key('keydown', 'KeyZ');
+    key('keydown', 'KeyX');
+    expect(input.isDown('tabletop')).toBe(true);
+    expect(input.isDown('noHander')).toBe(true);
+    expect(input.steer).toBe(0);
+    key('keydown', 'KeyD');
+    expect(input.steer).toBe(1);
+  });
+
+  it('C no hace nada (reservada)', () => {
+    const { win, input } = setup();
+    const e = new Event('keydown', { cancelable: true });
+    Object.defineProperty(e, 'code', { value: 'KeyC' });
+    Object.defineProperty(e, 'repeat', { value: false });
+    win.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(false);
+    expect(input.steer).toBe(0);
+  });
+});

@@ -561,8 +561,8 @@ function frame(now: number): void {
             jump: input.consumePressed('jump'),
             tricks: {
               whip: (input.isDown('trickRight') ? 1 : 0) - (input.isDown('trickLeft') ? 1 : 0),
-              tabletop: input.isDown('trickUp'),
-              noHander: input.isDown('trickDown'),
+              tabletop: input.isDown('tabletop'),
+              noHander: input.isDown('noHander'),
             },
           };
       bike.step(STEP, bi);
