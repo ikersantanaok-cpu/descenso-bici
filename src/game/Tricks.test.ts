@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { HeightField } from '../world/Ground';
 import { Bike, NO_INPUT } from './Bike';
 import { params, trickParams, type BikeParams } from './params';
-import { NO_TRICKS, Tricks, WHIP_YAW_LIMIT, type TrickInput } from './Tricks';
+import { NO_TRICKS, Tricks, WHIP_ANGLE_LIMIT, type TrickInput } from './Tricks';
 
 const DT = 1 / 60;
 const tp = trickParams;
@@ -12,90 +12,32 @@ function hold(t: Tricks, input: Partial<TrickInput>, seconds: number, airborne =
   for (let s = 0; s < seconds - 1e-9; s += DT) t.step(DT, { ...NO_TRICKS, ...input }, airborne);
 }
 
-describe('whip', () => {
-  it('sube suave con el tiempo que mantienes la flecha y llega al tope en whipRiseTime', () => {
+describe('trucos: desplazamiento visual', () => {
+  it('el whip llega al ángulo máximo con transición suave y vuelve a 0 en trickOutTime', () => {
     const t = new Tricks();
-    const angles: number[] = [];
-    for (let s = 0; s < tp.whipRiseTime + 0.1; s += DT) {
-      t.step(DT, { ...NO_TRICKS, whip: 1 }, true);
-      angles.push(t.whipYawOffset);
-    }
-    // Empieza despacio (suave), no salta de golpe.
-    expect(angles[0]).toBeLessThan(0.01 * tp.whipMaxYaw);
-    // A mitad de la subida va por la mitad.
-    const mid = angles[Math.round(tp.whipRiseTime / 2 / DT) - 1];
-    expect(mid).toBeGreaterThan(0.4 * tp.whipMaxYaw);
-    expect(mid).toBeLessThan(0.6 * tp.whipMaxYaw);
-    // Siempre sube y termina en el tope.
-    for (let i = 1; i < angles.length; i++) expect(angles[i]).toBeGreaterThanOrEqual(angles[i - 1]);
-    expect(t.whipYawOffset).toBeCloseTo(tp.whipMaxYaw, 6);
-  });
-
-  it('por mucho que mantengas la flecha no pasa del tope ni da la vuelta', () => {
-    const t = new Tricks();
-    let max = 0;
-    for (let s = 0; s < 10; s += DT) {
-      t.step(DT, { ...NO_TRICKS, whip: -1 }, true);
-      max = Math.max(max, Math.abs(t.whipYawOffset));
-    }
-    expect(max).toBeCloseTo(tp.whipMaxYaw, 6);
-    expect(t.whipYawOffset).toBeCloseTo(-tp.whipMaxYaw, 6);
-  });
-
-  it('ni con el tope del panel exagerado llega a media vuelta', () => {
-    const t = new Tricks({ ...tp, whipMaxYaw: 720 });
-    hold(t, { whip: 1 }, 5);
-    expect(t.whipYawOffset).toBe(WHIP_YAW_LIMIT);
-    expect(WHIP_YAW_LIMIT).toBeLessThan(180);
-  });
-
-  it('no toca la física: mantener el whip no gira la bici (el 360 solo con A/D)', () => {
-    const bike = new Bike({ height: () => 0 }, { ...params, jumpImpulse: 8 });
-    bike.reset(0, 0, 0, 8);
-    bike.step(DT, { ...NO_INPUT, jump: true });
-    for (let i = 0; i < 80; i++) bike.step(DT, { ...NO_INPUT, tricks: { ...NO_TRICKS, whip: 1 } });
-    expect(bike.airSpin).toBe(0);
-    expect(bike.bodyYaw).toBe(0);
-  });
-
-  it('la bici se inclina hacia el lado contrario del giro y el manillar hacia el lado del whip', () => {
-    const r = new Tricks();
-    hold(r, { whip: 1 }, 1); // → : la trasera se abre a la derecha, el morro queda a la izquierda
-    expect(r.whipYawOffset).toBeGreaterThan(0); // morro a la izquierda
-    expect(r.whipRollOffset).toBeCloseTo(tp.whipRoll, 6); // inclinada a la derecha
-    expect(r.barOffset).toBeCloseTo(-tp.whipBarAngle, 6); // manillar a la derecha
-    const l = new Tricks();
-    hold(l, { whip: -1 }, 1);
-    expect(l.whipYawOffset).toBeCloseTo(-r.whipYawOffset, 9);
-    expect(l.whipRollOffset).toBeCloseTo(-r.whipRollOffset, 9);
-    expect(l.barOffset).toBeCloseTo(-r.barOffset, 9);
-  });
-
-  it('al soltar vuelve solo a 0 en trickOutTime (giro, inclinación y manillar)', () => {
-    const t = new Tricks();
-    hold(t, { whip: 1 }, 1);
+    t.step(DT, { ...NO_TRICKS, whip: 1 }, true);
+    expect(Math.abs(t.rollOffset)).toBeGreaterThan(0);
+    expect(Math.abs(t.rollOffset)).toBeLessThan(0.1 * tp.whipRoll);
+    hold(t, { whip: 1 }, tp.trickInTime);
+    expect(t.rollOffset).toBeCloseTo(tp.whipRoll, 6);
+    expect(t.yawOffset).toBeCloseTo(-tp.whipYaw, 6);
+    // Al soltar: a mitad de camino aún queda, y en trickOutTime está a 0.
     hold(t, {}, tp.trickOutTime / 2);
-    expect(t.whipYawOffset).toBeGreaterThan(0);
+    expect(Math.abs(t.rollOffset)).toBeGreaterThan(0);
     hold(t, {}, tp.trickOutTime / 2 + DT);
-    expect(t.whipYawOffset).toBe(0);
-    expect(t.whipRollOffset).toBe(0);
-    expect(t.barOffset).toBe(0);
+    expect(t.rollOffset).toBe(0);
+    expect(t.yawOffset).toBe(0);
   });
 
-  it('cambiar de lado pasa por 0, sin saltos', () => {
-    const t = new Tricks();
-    hold(t, { whip: 1 }, 1);
-    let prev = t.whipYawOffset;
-    for (let s = 0; s < 1.5; s += DT) {
-      t.step(DT, { ...NO_TRICKS, whip: -1 }, true);
-      expect(Math.abs(t.whipYawOffset - prev)).toBeLessThan(0.2 * tp.whipMaxYaw);
-      prev = t.whipYawOffset;
-    }
-    expect(t.whipYawOffset).toBeCloseTo(-tp.whipMaxYaw, 6);
+  it('whip a la izquierda es el espejo del de la derecha', () => {
+    const l = new Tricks();
+    const r = new Tricks();
+    hold(l, { whip: -1 }, 0.3);
+    hold(r, { whip: 1 }, 0.3);
+    expect(l.rollOffset).toBeCloseTo(-r.rollOffset, 9);
+    expect(l.yawOffset).toBeCloseTo(-r.yawOffset, 9);
   });
-});
 
-describe('tabletop y no-hander (sin cambios)', () => {
   it('el tabletop tumba la bici tabletopRoll y vuelve a 0 al soltar', () => {
     const t = new Tricks();
     hold(t, { tabletop: true }, tp.trickInTime + DT);
@@ -118,81 +60,53 @@ describe('tabletop y no-hander (sin cambios)', () => {
     const t = new Tricks();
     hold(t, { whip: 1, tabletop: true, noHander: true }, 0.5, false);
     expect(t.rollOffset).toBe(0);
-    expect(t.yawOffset).toBe(0);
     expect(t.noHander).toBe(0);
     expect(t.jumpPoints).toBe(0);
   });
 });
 
 describe('trucos: puntos', () => {
-  it('el whip puntúa por el ángulo máximo alcanzado, no por el tiempo', () => {
-    const full = new Tricks();
-    hold(full, { whip: 1 }, tp.whipRiseTime + 0.05);
-    expect(full.jumpPoints).toBe(tp.whipPoints);
-    // Mantenerlo más tiempo a tope no da más.
-    const longer = new Tricks();
-    hold(longer, { whip: 1 }, 2);
-    expect(longer.jumpPoints).toBe(tp.whipPoints);
-    // Medio whip: menos puntos, en proporción al ángulo.
-    const half = new Tricks();
-    hold(half, { whip: 1 }, tp.whipRiseTime / 2);
-    const frac = half.whipYawOffset / tp.whipMaxYaw;
-    expect(half.jumpPoints).toBe(Math.round(tp.whipPoints * frac));
-    expect(half.jumpPoints).toBeLessThan(full.jumpPoints);
-  });
-
-  it('cuenta el máximo aunque al aterrizar ya haya vuelto a 0', () => {
-    const t = new Tricks();
-    hold(t, { whip: -1 }, 1);
-    hold(t, {}, 0.5);
-    expect(t.whipYawOffset).toBe(0);
-    expect(t.land('limpio').points).toBe(tp.whipPoints);
-  });
-
-  it('tabletop y no-hander siguen puntuando por el tiempo que se mantienen', () => {
+  it('puntúan por el tiempo que se mantienen', () => {
     const a = new Tricks();
     const b = new Tricks();
-    hold(a, { tabletop: true }, 0.5);
-    hold(b, { tabletop: true }, 1.0);
-    expect(a.jumpPoints).toBeCloseTo(tp.tabletopPoints * 0.5, -1);
+    hold(a, { whip: 1 }, 0.5);
+    hold(b, { whip: 1 }, 1.0);
+    expect(a.jumpPoints).toBeCloseTo(tp.whipPoints * 0.5, -1);
     expect(b.jumpPoints).toBeCloseTo(2 * a.jumpPoints, -1);
   });
 
   it('un toque más corto que trickMinHold no cuenta', () => {
     const t = new Tricks();
     hold(t, { tabletop: true }, tp.trickMinHold / 2);
-    hold(t, { whip: 1 }, tp.trickMinHold / 2);
     expect(t.names).toEqual([]);
     expect(t.jumpPoints).toBe(0);
   });
 
   it('varios trucos en el mismo salto se suman', () => {
     const t = new Tricks();
-    hold(t, { whip: -1, noHander: true }, 1);
+    hold(t, { whip: -1, noHander: true }, 0.6);
     expect(t.names).toEqual(['whip', 'noHander']);
-    expect(t.jumpPoints).toBeCloseTo(tp.whipPoints + tp.noHanderPoints * 1, -1);
+    expect(t.jumpPoints).toBeCloseTo((tp.whipPoints + tp.noHanderPoints) * 0.6, -1);
   });
 
-  it('limpio suma todo, sucio la mitad y caída nada (también el whip)', () => {
+  it('limpio suma todo, sucio la mitad y caída nada', () => {
     const run = (zone: 'limpio' | 'sucio' | 'caida') => {
       const t = new Tricks();
-      hold(t, { whip: 1 }, 1);
       hold(t, { tabletop: true }, 1);
       return t.land(zone);
     };
     const clean = run('limpio');
     expect(clean.points).toBe(clean.raw);
-    expect(clean.points).toBeGreaterThan(tp.whipPoints);
+    expect(clean.points).toBeGreaterThan(0);
     expect(run('sucio').points).toBe(Math.round(clean.raw * tp.trickDirtyFactor));
     expect(run('caida').points).toBe(0);
   });
 
   it('cada salto empieza de cero', () => {
     const t = new Tricks();
-    hold(t, { whip: 1 }, 1);
+    hold(t, { whip: 1 }, 0.5);
     t.land('limpio');
     expect(t.jumpPoints).toBe(0);
-    expect(t.whipPeak).toBe(0);
     t.takeoff();
     expect(t.names).toEqual([]);
   });
@@ -265,9 +179,9 @@ describe('trucos en la Bike', () => {
       const bike = new Bike(flat, big, { ...tp, trickCrashFraction: 1 });
       bike.reset(0, 0, 0, 8);
       bike.step(DT, { ...NO_INPUT, jump: true });
-      // Pulsado los últimos 0,4 s: más de la mitad, menos del total.
+      // Pulsado los últimos 0,15 s: más de la mitad, menos del total.
       while (!bike.grounded) {
-        const on = bike.timeToLand !== null && bike.timeToLand < 0.4;
+        const on = bike.timeToLand !== null && bike.timeToLand < 0.15;
         bike.step(DT, { ...NO_INPUT, tricks: on ? { ...NO_TRICKS, whip: 1 } : NO_TRICKS });
       }
       expect(bike.tricks.whipFraction).toBeGreaterThan(0.5);
@@ -311,5 +225,62 @@ describe('trucos en la Bike', () => {
     expect(bike.tricks.rollOffset).toBeGreaterThan(0);
     for (let i = 0; i < (tp.trickOutTime + 0.05) / DT; i++) bike.step(DT, NO_INPUT);
     expect(bike.tricks.rollOffset).toBe(0);
+  });
+});
+
+describe('tope duro del whip', () => {
+  it('mantener la flecha mucho rato no pasa de whipYaw ni de whipRoll', () => {
+    const t = new Tricks();
+    let maxYaw = 0;
+    let maxRoll = 0;
+    for (let s = 0; s < 10; s += DT) {
+      t.step(DT, { ...NO_TRICKS, whip: 1 }, true);
+      maxYaw = Math.max(maxYaw, Math.abs(t.yawOffset));
+      maxRoll = Math.max(maxRoll, Math.abs(t.rollOffset));
+    }
+    expect(maxYaw).toBeCloseTo(tp.whipYaw, 9);
+    expect(maxRoll).toBeCloseTo(tp.whipRoll, 9);
+    expect(Math.abs(t.whip)).toBeLessThanOrEqual(1);
+  });
+
+  it('no hay vueltas: el ángulo sube sin saltos y se queda en el tope, a los dos lados', () => {
+    for (const side of [1, -1]) {
+      const t = new Tricks();
+      let prev = 0;
+      for (let s = 0; s < 5; s += DT) {
+        t.step(DT, { ...NO_TRICKS, whip: side }, true);
+        // Siempre del mismo signo y sin retroceder ni saltar.
+        expect(Math.sign(t.yawOffset) === -side || t.yawOffset === 0).toBe(true);
+        expect(Math.abs(t.yawOffset)).toBeGreaterThanOrEqual(Math.abs(prev));
+        expect(Math.abs(t.yawOffset - prev)).toBeLessThan(0.2 * tp.whipYaw);
+        prev = t.yawOffset;
+      }
+      expect(Math.abs(t.yawOffset)).toBeCloseTo(tp.whipYaw, 9);
+    }
+  });
+
+  it('ni con whipYaw y whipRoll exagerados en el panel pasa de 90°', () => {
+    const t = new Tricks({ ...tp, whipYaw: 400, whipRoll: 400 });
+    for (let s = 0; s < 5; s += DT) t.step(DT, { ...NO_TRICKS, whip: -1 }, true);
+    expect(Math.abs(t.yawOffset)).toBe(WHIP_ANGLE_LIMIT);
+    expect(Math.abs(t.rollOffset)).toBe(WHIP_ANGLE_LIMIT);
+    expect(WHIP_ANGLE_LIMIT).toBeLessThan(180);
+  });
+
+  it('vuelve a 0 al soltar, también tras mantenerlo mucho rato', () => {
+    const t = new Tricks();
+    for (let s = 0; s < 10; s += DT) t.step(DT, { ...NO_TRICKS, whip: 1 }, true);
+    for (let s = 0; s < tp.trickOutTime + DT; s += DT) t.step(DT, NO_TRICKS, true);
+    expect(t.yawOffset).toBe(0);
+    expect(t.rollOffset).toBe(0);
+  });
+
+  it('no toca la física: mantener el whip no gira la bici (el 360 solo con A/D)', () => {
+    const bike = new Bike({ height: () => 0 }, { ...params, jumpImpulse: 8 });
+    bike.reset(0, 0, 0, 8);
+    bike.step(DT, { ...NO_INPUT, jump: true });
+    for (let i = 0; i < 80; i++) bike.step(DT, { ...NO_INPUT, tricks: { ...NO_TRICKS, whip: 1 } });
+    expect(bike.airSpin).toBe(0);
+    expect(bike.bodyYaw).toBe(0);
   });
 });

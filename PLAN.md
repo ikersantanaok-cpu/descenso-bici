@@ -116,7 +116,7 @@ Solo hay teclado, así que cada tecla vale para dos cosas según estés en el su
 | S | Frenar | Cabeceo hacia atrás |
 | Espacio | Saltar, al pulsar | Nada |
 | Shift | Agacharse. En la bajada de un roller, pump | Nada |
-| Flecha izquierda / derecha | Nada | Whip (la trasera se abre en arco alrededor de la rueda delantera, hasta 90°) |
+| Flecha izquierda / derecha | Nada | Whip (la bici se tumba hacia un lado) |
 | Flecha arriba | Nada | Tabletop |
 | Flecha abajo | Nada | No-hander (soltar el manillar) |
 | R | Reinicio instantáneo | Reinicio instantáneo |
@@ -414,10 +414,10 @@ Publicación:
 - H0 y H1: hechos.
 - H2: implementado (aterrizajes en 3 zonas, giro en el aire suavizado, pose del piloto, inclinación y dirección visual en el suelo), pendiente de que Iker lo juegue 10 min.
 - H3: implementado, pendiente de validación de Iker.
-- H6: solo los trucos básicos adelantados (whip, tabletop, no-hander, con choque si aterrizas con whip o tabletop pulsado). El whip se rehízo: la trasera gira alrededor de la rueda delantera hasta un tope (90°), la bici se inclina al lado contrario y el manillar gira hacia el whip; puntúa por el ángulo máximo.
+- H6: solo los trucos básicos adelantados (whip, tabletop, no-hander, con choque si aterrizas con whip o tabletop pulsado). El whip con pivote en la rueda delantera se probó y se deshizo: vuelve el whip anterior, con un tope duro de ángulo.
 - H4, H5 y H7 a H11: sin empezar.
 
-Siguiente paso: que Iker juegue la pista de pruebas y el trail de prueba, pruebe el whip nuevo, afine en F1 lo que no le guste y dé por cerrados el H2 y el H3. Hasta entonces no se empieza el H4.
+Siguiente paso: que Iker juegue la pista de pruebas y el trail de prueba, compruebe que el whip vuelve a ser el de antes, afine en F1 lo que no le guste y dé por cerrados el H2 y el H3. Hasta entonces no se empieza el H4.
 
 ## Hitos como checklist
 
@@ -499,9 +499,9 @@ Listo cuando: compites contra tu run anterior y la diferencia en checkpoints se 
 
 ### H6. Tricks y puntos — trucos básicos (whip, tabletop, no-hander) adelantados; faltan 360, puntuación final e integración con récords
 
-Adelantado al cerrar el H2 (versión mínima; actualizado: aterrizar con whip o tabletop pulsado a medio hacer o más es caída, `trickCrashFraction`): las flechas solo actúan en el aire. ← / → whip, ↑ tabletop (se tumba 80°), ↓ no-hander (el piloto levanta los brazos). Es solo visual: no cambia la velocidad ni la trayectoria. El tabletop y el no-hander puntúan por el tiempo que se mantienen (puntos por segundo, mínimo 0,15 s); el whip, por el ángulo máximo alcanzado, y al aterrizar se suman enteros (limpio), a la mitad (sucio) o se pierden (caída). Un texto pequeño muestra el truco y los puntos del salto. Parámetros en la sección "Trucos" del panel F1 (`trickParams`). Sin combos, sin multiplicadores por altura y sin récord de puntos todavía.
+Adelantado al cerrar el H2 (versión mínima; actualizado: aterrizar con whip o tabletop pulsado a medio hacer o más es caída, `trickCrashFraction`): las flechas solo actúan en el aire. ← / → whip (la bici gira y se tumba hasta 40° y 65°), ↑ tabletop (se tumba 80°), ↓ no-hander (el piloto levanta los brazos). Es solo visual: no cambia la velocidad ni la trayectoria. Cada truco puntúa por el tiempo que se mantiene (puntos por segundo, mínimo 0,15 s), y al aterrizar se suman enteros (limpio), a la mitad (sucio) o se pierden (caída). Un texto pequeño muestra el truco y los puntos del salto. Parámetros en la sección "Trucos" del panel F1 (`trickParams`). Sin combos, sin multiplicadores por altura y sin récord de puntos todavía.
 
-Decisión sobre el whip (rehecho antes del H4): con el whip mantenido de más la bici parecía dar una vuelta. El ángulo no se acumulaba (se quedaba en 40° y 65°); el problema era el pivote: bici y piloto giraban juntos sobre el centro, a la altura de la cadera, y se inclinaban hacia el mismo lado del giro, así que todo el conjunto parecía rodar sobre sí mismo. Ahora la trasera se abre en arco alrededor de un eje vertical que pasa por la rueda delantera (que se queda en la línea de vuelo), hasta `whipMaxYaw` (90°, nunca más de 120° aunque se suba en el panel), con una subida suave en `whipRiseTime` (0,6 s). La bici se inclina `whipRoll` (50°) hacia el lado contrario del giro, sobre su eje largo a 0,55 m del suelo, y el manillar gira `whipBarAngle` (20°) hacia el lado del whip. Al soltar vuelve a 0 en `trickOutTime`. Puntos: `whipPoints` por un whip a tope, en proporción al ángulo máximo alcanzado. Mantenerlo hasta el suelo sigue siendo caída.
+Decisión sobre el whip (antes del H4): se probó un whip con la trasera girando alrededor de la rueda delantera hasta 90°, inclinación al lado contrario y giro de manillar, y se veía peor: con el piloto montado rígido sobre la bici, todo el conjunto salía despedido de lado y a 90° la bici se veía cruzada. Se deshizo (git revert) y se queda el whip anterior: bici y piloto giran juntos sobre la cadera, `whipYaw` 40° y `whipRoll` 65°, en `trickInTime`. Se añade solo un tope duro: el whip nunca pasa de whipYaw y whipRoll por mucho que se mantenga la flecha, y ninguno de los dos pasa de 90° aunque se suban en el panel, así que no puede dar la vuelta. El 360 solo se hace con A/D.
 
 - [ ] Whip, tabletop, no-hander y giro 360°
 - [ ] Regla de limpieza al aterrizar
