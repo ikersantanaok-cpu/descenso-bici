@@ -25,6 +25,37 @@ const RANGES: Record<string, [number, number, number]> = {
   respawnSpeed: [0, 15, 0.5],
   crashRespawnDelay: [0, 1, 0.05],
   resetHoldTime: [0.2, 2, 0.05],
+  sunIntensity: [0, 6, 0.1],
+  sunElevation: [5, 90, 1],
+  sunAzimuth: [0, 360, 5],
+  hemiIntensity: [0, 3, 0.05],
+  shadowSoftness: [0, 10, 0.5],
+  shadowSize: [20, 150, 5],
+  terrainShadows: [0, 1, 1],
+  skyTopHue: [0, 360, 1],
+  skyTopSat: [0, 1, 0.01],
+  skyTopLight: [0, 1, 0.01],
+  horizonHue: [0, 360, 1],
+  horizonSat: [0, 1, 0.01],
+  horizonLight: [0, 1, 0.01],
+  skyCurve: [0.1, 3, 0.05],
+  fogNear: [0, 200, 5],
+  fogFar: [50, 400, 5],
+  colorVariation: [0, 1.5, 0.05],
+  patchScale: [5, 80, 1],
+  dryGrass: [0, 1, 0.01],
+  dirtPatches: [0, 1, 0.01],
+  stonePatches: [0, 1, 0.01],
+  stoneSlope: [5, 60, 1],
+  faceJitter: [0, 0.2, 0.005],
+  relief: [0, 1, 0.05],
+  hillAmp: [0, 20, 0.5],
+  hillScale: [20, 250, 5],
+  ridgeHeight: [0, 40, 1],
+  cutAmp: [0, 5, 0.1],
+  cutScale: [30, 400, 10],
+  wallHeight: [0, 3, 0.1],
+  wallMinBerm: [10, 60, 1],
   crouchDragFactor: [0.2, 1, 0.05],
   pumpForce: [0, 3, 0.05],
   pumpWindow: [2, 20, 0.5],
@@ -73,10 +104,25 @@ const RANGES: Record<string, [number, number, number]> = {
   followLateral: [1, 20, 0.5],
   followVertical: [1, 20, 0.5],
   groundClearance: [0.1, 2, 0.05],
-  fovMin: [40, 100, 1],
+  fovBase: [40, 100, 1],
   fovMax: [40, 120, 1],
-  fovSpeedMin: [0, 20, 0.5],
-  fovSpeedMax: [5, 40, 0.5],
+  fovRefSpeed: [5, 40, 0.5],
+  speedLag: [0, 3, 0.05],
+  speedShake: [0, 0.15, 0.005],
+  speedShakeMin: [0, 20, 0.5],
+  landingDip: [0, 0.3, 0.005],
+  landingDipMin: [0, 10, 0.5],
+  landingDipMax: [0, 2, 0.05],
+  landingDipStiffness: [2, 30, 0.5],
+  particles: [0, 1, 1],
+  dustRate: [0, 300, 5],
+  dustMinSpeed: [0, 20, 0.5],
+  dustLife: [0.1, 3, 0.05],
+  landingDust: [0, 20, 0.5],
+  windRate: [0, 150, 5],
+  windMinSpeed: [0, 25, 0.5],
+  windOpacity: [0, 1, 0.01],
+  windLength: [0.01, 0.3, 0.005],
   fovRate: [0.5, 10, 0.1],
   shakeImpactMin: [0, 15, 0.5],
   shakePerImpact: [0, 0.1, 0.005],
@@ -110,7 +156,14 @@ export class DebugPanel {
   private readonly defaults = new Map<string, NumRecord>();
   private readonly refreshers: (() => void)[] = [];
 
-  constructor(private readonly groups: Record<string, NumRecord>) {
+  /**
+   * `onCommit`: por grupo, función que se llama al soltar uno de sus sliders (por ejemplo, para
+   * regenerar algo caro). Sin ella, los valores se leen en vivo cada frame.
+   */
+  constructor(
+    private readonly groups: Record<string, NumRecord>,
+    private readonly onCommit: Record<string, () => void> = {},
+  ) {
     this.el.id = 'debug';
     this.el.hidden = true;
 
@@ -131,7 +184,7 @@ export class DebugPanel {
       summary.textContent = name;
       section.append(summary);
       for (const key of Object.keys(obj)) {
-        if (typeof obj[key] === 'number') section.append(this.row(obj, key));
+        if (typeof obj[key] === 'number') section.append(this.row(obj, key, onCommit[name]));
       }
       this.el.append(section);
     }
@@ -219,15 +272,21 @@ export class DebugPanel {
   private restore(): void {
     for (const [name, obj] of Object.entries(this.groups)) Object.assign(obj, this.defaults.get(name));
     for (const r of this.refreshers) r();
+    for (const cb of Object.values(this.onCommit)) cb();
   }
 
   /** Copia los valores actuales listos para pegar en src/game/params.ts. */
   private copy(btn: HTMLButtonElement): void {
     const names: Record<string, string> = {
       Física: 'params',
+      Carrera: 'raceParams',
       Trucos: 'trickParams',
       Cámara: 'cameraParams',
       Render: 'renderParams',
+      Velocidad: 'fxParams',
+      Luz: 'lightParams',
+      'Color del terreno': 'terrainColorParams',
+      Relieve: 'reliefParams',
     };
     const text = Object.entries(this.groups)
       .map(([name, obj]) => {

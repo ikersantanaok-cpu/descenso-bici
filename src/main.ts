@@ -5,10 +5,22 @@ import { JumpEditor } from './debug/JumpEditor';
 import { Bike, type BikeInput } from './game/Bike';
 import { CameraRig } from './game/CameraRig';
 import { Input } from './game/Input';
-import { cameraParams, params, raceParams, renderParams, trickParams } from './game/params';
+import {
+  cameraParams,
+  fxParams,
+  lightParams,
+  params,
+  raceParams,
+  renderParams,
+  reliefParams,
+  terrainColorParams,
+  trickParams,
+} from './game/params';
 import { formatTime, HoldKey, Race, type RaceEvent } from './game/Race';
 import { TRICK_LABEL } from './game/Tricks';
 import { BikeModel } from './render/BikeModel';
+import { Environment } from './render/Environment';
+import { SpeedFx } from './render/SpeedFx';
 import flowTrail from './trails/flow.json';
 import testTrail from './trails/test.json';
 import type { HeightField } from './world/Ground';
@@ -23,29 +35,13 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap; // con shadow.radius para el borde suave
 document.body.appendChild(renderer.domElement);
 
-const SKY = 0xf1c99a; // cielo de tarde
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(SKY);
-scene.fog = new THREE.Fog(SKY, 45, 170);
-
-const camera = new THREE.PerspectiveCamera(cameraParams.fovMin, window.innerWidth / window.innerHeight, 0.1, 400);
-
-scene.add(new THREE.HemisphereLight(0xffe2bd, 0x4b5a32, 1.1));
-const sun = new THREE.DirectionalLight(0xffd29a, 2.2);
-sun.castShadow = true;
-sun.shadow.mapSize.set(1024, 1024);
-const sc = sun.shadow.camera;
-sc.left = -12;
-sc.right = 12;
-sc.top = 12;
-sc.bottom = -12;
-sc.near = 1;
-sc.far = 120;
-scene.add(sun, sun.target);
-const SUN_OFFSET = new THREE.Vector3(-25, 45, -20);
+const camera = new THREE.PerspectiveCamera(cameraParams.fovBase, window.innerWidth / window.innerHeight, 0.1, 400);
+// Cielo, sol, luz ambiente y niebla (lightParams, en vivo desde F1).
+const env = new Environment(scene);
 
 // --- Mundo: el trail Flow; ?pista=h3 el trail de prueba del H3; ?pista=pruebas la pista de física ---
 const pista = new URLSearchParams(location.search).get('pista');
@@ -112,14 +108,39 @@ const bike = new Bike(ground);
 const model = new BikeModel();
 scene.add(model.group);
 const rig = new CameraRig(camera, ground);
+// Polvo de la rueda y rayas de viento (fxParams).
+const fx = new SpeedFx(ground);
+scene.add(fx.group);
 const input = new Input();
-const panel = new DebugPanel({
-  Física: params,
-  Carrera: raceParams,
-  Trucos: trickParams,
-  Cámara: cameraParams,
-  Render: renderParams,
-});
+const panel = new DebugPanel(
+  {
+    Física: params,
+    Carrera: raceParams,
+    Trucos: trickParams,
+    Cámara: cameraParams,
+    Render: renderParams,
+    Velocidad: fxParams,
+    Luz: lightParams,
+    'Color del terreno': terrainColorParams,
+    Relieve: reliefParams,
+  },
+  // Al soltar un slider de color del terreno se regenera su malla (~1 s); el relieve, el suelo entero.
+  { 'Color del terreno': () => world?.buildTerrain(), Relieve: () => rebuildRelief() },
+);
+
+/** Regenera el suelo con el relieve nuevo (2-3 s) y deja la bici sobre él. */
+function rebuildRelief(): void {
+  if (!world) return;
+  const w = world;
+  loadingEl.textContent = 'Regenerando el relieve…';
+  loadingEl.hidden = false;
+  setTimeout(() => {
+    w.build(w.def);
+    loadingEl.hidden = true;
+    if (!bike.crashed) resetBike({ x: bike.x, z: bike.z, yaw: bike.travelYaw }, bike.totalSpeed);
+    acc = 0;
+  }, 30);
+}
 
 const prev = { x: 0, y: 0, z: 0 };
 const renderPos = { x: 0, y: 0, z: 0 };
@@ -138,7 +159,8 @@ function resetBike(pose = startPose(), speed = 0, release = true): void {
   prev.z = bike.z;
   seenLandings = bike.landings;
   model.update(bike, bike.forward, bike.up, 0, bike, true);
-  rig.update(0, bike, Math.sin(bike.yaw), Math.cos(bike.yaw), 0, true);
+  rig.update(0, bike, Math.sin(bike.yaw), Math.cos(bike.yaw), 0, true, true);
+  fx.clear();
 }
 resetBike();
 
@@ -410,7 +432,10 @@ function frame(now: number): void {
 
     if (bike.landings !== seenLandings) {
       seenLandings = bike.landings;
-      if (bike.lastLanding) rig.landingImpact(bike.lastLanding.impact);
+      if (bike.lastLanding) {
+        rig.landingImpact(bike.lastLanding.impact);
+        fx.landing(bike.lastLanding.impact, bike.x, bike.y, bike.z);
+      }
       showTrickResult();
     }
     if (bike.crashed && race?.state !== 'finished') {
@@ -432,11 +457,11 @@ function frame(now: number): void {
 
   // La cámara sigue la dirección de avance, no la rotación de la bici en el aire.
   const travel = bike.travelYaw;
-  rig.update(frameDt, renderPos, Math.sin(travel), Math.cos(travel), bike.totalSpeed);
+  rig.update(frameDt, renderPos, Math.sin(travel), Math.cos(travel), bike.totalSpeed, bike.grounded && !bike.crashed);
+  fx.update(frameDt, renderPos, bike, Math.sin(travel), Math.cos(travel));
 
-  world?.updateVisibility(renderPos.x, renderPos.z);
-  sun.position.set(renderPos.x + SUN_OFFSET.x, renderPos.y + SUN_OFFSET.y, renderPos.z + SUN_OFFSET.z);
-  sun.target.position.set(renderPos.x, renderPos.y, renderPos.z);
+  world?.updateVisibility(renderPos.x, renderPos.z, lightParams.fogFar, lightParams.terrainShadows >= 0.5);
+  env.update(renderPos, camera.position);
 
   updateTrickText(paused ? 0 : dt);
   if (flashTimer > 0) {

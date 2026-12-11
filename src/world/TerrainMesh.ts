@@ -9,8 +9,8 @@ export interface TerrainOptions {
   /** m entre vértices en X y en Z. */
   cellX: number;
   cellZ: number;
-  /** Color de cada triángulo según su centro. */
-  colorAt: (x: number, y: number, z: number, out: THREE.Color) => void;
+  /** Color de cada triángulo según su centro y la componente vertical de su normal (1 = llano). */
+  colorAt: (x: number, y: number, z: number, out: THREE.Color, ny: number) => void;
 }
 
 /**
@@ -35,7 +35,13 @@ export function buildTerrainMesh(field: HeightField, o: TerrainOptions): THREE.M
   let k = 0;
 
   const pushTri = (ax: number, az: number, bx: number, bz: number, cx: number, cz: number, ha: number, hb: number, hc: number) => {
-    o.colorAt((ax + bx + cx) / 3, (ha + hb + hc) / 3, (az + bz + cz) / 3, color);
+    // Normal de la cara: (b − a) × (c − a); solo hace falta su parte vertical.
+    const e1x = bx - ax, e1y = hb - ha, e1z = bz - az;
+    const e2x = cx - ax, e2y = hc - ha, e2z = cz - az;
+    const nx = e1y * e2z - e1z * e2y;
+    const ny = e1z * e2x - e1x * e2z;
+    const nz = e1x * e2y - e1y * e2x;
+    o.colorAt((ax + bx + cx) / 3, (ha + hb + hc) / 3, (az + bz + cz) / 3, color, Math.abs(ny) / Math.hypot(nx, ny, nz));
     const verts = [ax, ha, az, bx, hb, bz, cx, hc, cz];
     for (let v = 0; v < 9; v++) positions[k + v] = verts[v];
     for (let v = 0; v < 3; v++) {
@@ -70,6 +76,7 @@ export function buildTerrainMesh(field: HeightField, o: TerrainOptions): THREE.M
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;
+  mesh.castShadow = true; // el relieve proyecta sombra (lightParams.terrainShadows lo apaga)
   return mesh;
 }
 

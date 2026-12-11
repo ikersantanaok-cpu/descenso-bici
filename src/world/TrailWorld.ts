@@ -3,16 +3,14 @@ import type { HeightField } from './Ground';
 import { layoutProps, type PropLayout } from './propLayout';
 import { buildTrailProps, buildTreeMeshes } from './Props';
 import { buildTerrainChunks } from './TerrainMesh';
+import { terrainColorParams } from '../game/params';
+import { terrainColor, type RGB } from './terrainColor';
 import { buildTrail, type Trail, type TrailDef } from './TrailBuilder';
 import { buildTrailGround, type GridGround } from './TrailGround';
 
-const DIRT = new THREE.Color(0x8b6a45);
-const PACKED = new THREE.Color(0xa7825a); // tierra compactada de saltos y rollers
-const GRASS = new THREE.Color(0x6a9440);
-const DARK_GRASS = new THREE.Color(0x4f7a35);
 const CHUNK = 64;
-/** m al centro de un chunk a partir de los que no se dibuja (la niebla acaba a 170 m). */
-const VIEW_DISTANCE = 215;
+/** Medio diagonal de un chunk: un chunk cuyo centro está más lejos que la niebla + esto no se ve. */
+const CHUNK_HALF_DIAGONAL = (CHUNK * Math.SQRT2) / 2;
 /** m del camino donde espera la bici en la línea de salida (el arco está en 1,5 m). */
 export const START_S = 3;
 
@@ -27,6 +25,8 @@ export class TrailWorld {
   trail!: Trail;
   ground!: GridGround;
   layout!: PropLayout;
+  /** El último JSON con el que se generó (el editor de saltos lo cambia). */
+  def!: TrailDef;
   readonly field: HeightField = { height: (x, z) => this.ground.height(x, z) };
   private terrain: THREE.Group | null = null;
   private trees: THREE.Group | null = null;
@@ -37,42 +37,55 @@ export class TrailWorld {
 
   /** (Re)genera todo desde el JSON. */
   build(def: TrailDef): void {
+    this.def = def;
     this.dispose();
     const trail = buildTrail(def);
     const ground = buildTrailGround(trail);
     this.trail = trail;
     this.ground = ground;
-    const b = ground.bounds;
+    this.buildTerrain();
+    this.layout = layoutProps(trail, ground.bounds);
+    this.trees = new THREE.Group();
+    this.trees.add(buildTreeMeshes(ground, this.layout.trees), buildTrailProps(ground, this.layout));
+    this.group.add(this.trees);
+  }
 
+  /** (Re)genera solo la malla del terreno con los colores de terrainColorParams. */
+  buildTerrain(): void {
+    if (this.terrain) {
+      this.group.remove(this.terrain);
+      disposeTree(this.terrain);
+    }
+    const trail = this.trail;
+    const ground = this.ground;
     // Tramos con obstáculos de tierra (no las bermas) en un color algo más claro.
     const packed = trail.obstacles.filter((o) => o.def.type !== 'berm');
     const isPacked = (s: number) => packed.some((o) => s >= o.s0 && s <= o.s1);
+    const rgb: RGB = { r: 0, g: 0, b: 0 };
+    const sample = { x: 0, z: 0, ny: 1, path: 0, packed: false };
 
     this.terrain = buildTerrainChunks(ground, {
-      ...b,
+      ...ground.bounds,
       chunkSize: CHUNK,
       cellFor: (x0, z0, x1, z1) => (ground.hasFineIn(x0, z0, x1, z1) ? 0.5 : 2),
-      colorAt: (x, _y, z, out) => {
+      colorAt: (x, _y, z, out, ny) => {
         const p = trail.project(x, z, 6);
+        sample.x = x;
+        sample.z = z;
+        sample.ny = ny;
+        sample.path = 0;
+        sample.packed = false;
         if (p) {
-          const half = trail.sample(trail.width, p.s) / 2;
-          const edge = half + 0.25 * Math.sin(p.s * 0.9);
-          const dirt = isPacked(p.s) ? PACKED : DIRT;
-          if (p.dist < edge) out.copy(dirt);
-          else out.copy(dirt).lerp(GRASS, Math.min(1, (p.dist - edge) / 1.5));
-        } else {
-          out.copy(GRASS).lerp(DARK_GRASS, 0.5 + 0.5 * Math.sin(x * 0.05) * Math.sin(z * 0.04));
+          // Borde del camino algo irregular y transición a hierba en 1,5 m.
+          const edge = trail.sample(trail.width, p.s) / 2 + 0.25 * Math.sin(p.s * 0.9);
+          sample.path = Math.max(0, Math.min(1, 1 - (p.dist - edge) / 1.5));
+          sample.packed = isPacked(p.s);
         }
-        // un poco de variación por cara para el aspecto low poly
-        const n = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
-        out.offsetHSL(0, 0, (n - Math.floor(n) - 0.5) * 0.04);
+        terrainColor(sample, terrainColorParams, rgb);
+        out.setRGB(rgb.r, rgb.g, rgb.b, THREE.SRGBColorSpace);
       },
     });
-
-    this.layout = layoutProps(trail, b);
-    this.trees = new THREE.Group();
-    this.trees.add(buildTreeMeshes(ground, this.layout.trees), buildTrailProps(ground, this.layout));
-    this.group.add(this.terrain, this.trees);
+    this.group.add(this.terrain);
   }
 
   /** Salida: START_S m después del principio, mirando hacia donde va el camino. */
@@ -81,12 +94,17 @@ export class TrailWorld {
     return { x: p.x, z: p.z, yaw: p.yaw };
   }
 
-  /** Oculta los chunks lejanos. */
-  updateVisibility(x: number, z: number): void {
+  /**
+   * Oculta los chunks que quedan enteros detrás de la niebla (`fogFar` m) y enciende o apaga su
+   * sombra.
+   */
+  updateVisibility(x: number, z: number, fogFar: number, terrainShadows: boolean): void {
     if (!this.terrain) return;
+    const view = fogFar + CHUNK_HALF_DIAGONAL;
     for (const c of this.terrain.children) {
       const center = c.userData.center as { x: number; z: number };
-      c.visible = Math.hypot(center.x - x, center.z - z) < VIEW_DISTANCE;
+      c.visible = Math.hypot(center.x - x, center.z - z) < view;
+      c.castShadow = terrainShadows;
     }
   }
 
@@ -94,14 +112,19 @@ export class TrailWorld {
     for (const g of [this.terrain, this.trees]) {
       if (!g) continue;
       this.group.remove(g);
-      g.traverse((o) => {
-        const m = o as THREE.Mesh;
-        if (m.isMesh) {
-          m.geometry.dispose();
-          (Array.isArray(m.material) ? m.material : [m.material]).forEach((mat) => mat.dispose());
-        }
-      });
+      disposeTree(g);
     }
     this.terrain = this.trees = null;
   }
+}
+
+/** Libera geometrías y materiales de un grupo. */
+function disposeTree(g: THREE.Object3D): void {
+  g.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh) {
+      m.geometry.dispose();
+      (Array.isArray(m.material) ? m.material : [m.material]).forEach((mat) => mat.dispose());
+    }
+  });
 }
