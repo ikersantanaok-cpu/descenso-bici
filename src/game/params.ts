@@ -35,7 +35,9 @@ export const params = {
   // Aire y aterrizaje
   airControl: 1, // multiplica el cabeceo y el giro en el aire
   airPitchRate: 2.5, // rad/s de cabeceo con W/S
-  airYawRate: 5, // rad/s de giro con A/D (un 360° en ~1,3 s)
+  airYawRate: 5, // rad/s, velocidad máxima de giro con A/D (un 360° en ~1,4 s)
+  airYawRampIn: 0.25, // s que tarda el giro en el aire en ir de 0 a la velocidad máxima
+  airYawDamping: 10, // 1/s, frenada del giro al soltar A/D (10 → casi parado en 0,3 s)
   airAutoLevel: 1.5, // 1/s, sin W/S la bici se alinea sola con la trayectoria
   airYawAutoLevel: 2, // 1/s, sin A/D el rumbo se endereza solo hacia la trayectoria
   airYawAssistAngle: 45, // grados: solo se endereza solo si va torcido menos que esto
@@ -75,4 +77,9 @@ export const cameraParams = {
 export const renderParams = {
   modelAlignRate: 14, // 1/s, suavizado de la inclinación del modelo con el suelo
   crouchDepth: 0.18, // m que baja el piloto al agacharse
+  // Pose del piloto en el aire (solo visual)
+  airTuckDepth: 0.22, // m que se encoge el piloto tras despegar
+  airExtendHeight: 0.06, // m que se estira antes de aterrizar
+  airExtendLead: 0.25, // s antes de tocar suelo en los que empieza a estirarse
+  airPoseRate: 9, // 1/s, rapidez del cambio de pose
 };

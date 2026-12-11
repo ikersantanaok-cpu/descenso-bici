@@ -81,8 +81,10 @@ export class Bike {
   speed = 0;
   /** Dirección suavizada, de -1 a 1. */
   steer = 0;
-  /** Giro en el aire suavizado, de -1 a 1. Empieza en 0 en cada despegue. */
-  airSteer = 0;
+  /** Velocidad de giro en el aire (rad/s, + = izquierda). Empieza en 0 en cada despegue. */
+  airYawVel = 0;
+  /** En el aire: segundos que faltan para tocar suelo según la parábola (null si no se sabe). */
+  timeToLand: number | null = null;
   grounded = true;
   airTime = 0;
   crouching = false;
@@ -153,7 +155,8 @@ export class Bike {
     this.yaw = yaw;
     this.speed = speed;
     this.steer = 0;
-    this.airSteer = 0;
+    this.airYawVel = 0;
+    this.timeToLand = null;
     this.lockForward = this.lockBack = false;
     this.lockSteer = 0;
     this.grounded = true;
@@ -278,7 +281,8 @@ export class Bike {
     this.lockForward = input.forward;
     this.lockBack = input.back;
     this.lockSteer = Math.sign(input.steer);
-    this.airSteer = 0;
+    this.airYawVel = 0;
+    this.timeToLand = null;
     this.vx = dx * this.speed * cos;
     this.vy = this.speed * sin;
     this.vz = dz * this.speed * cos;
@@ -335,7 +339,21 @@ export class Bike {
     const forward = input.forward && !this.lockForward;
     const back = input.back && !this.lockBack;
     const steerIn = this.lockSteer !== 0 ? 0 : clamp(input.steer, -1, 1);
-    this.airSteer = approach(this.airSteer, steerIn, dt / Math.max(p.steerRamp, 1e-3));
+
+    // Giro con A/D como velocidad angular: acelera hasta airYawRate en airYawRampIn y, al soltar,
+    // se frena con airYawDamping (sin cortes secos ni arranques de golpe).
+    const maxRate = p.airYawRate * p.airControl;
+    if (steerIn !== 0) {
+      const accel = maxRate / Math.max(p.airYawRampIn, 1e-3);
+      this.airYawVel = approach(this.airYawVel, -steerIn * maxRate, accel * dt);
+    } else {
+      this.airYawVel *= Math.exp(-p.airYawDamping * dt);
+      if (Math.abs(this.airYawVel) < 0.01) this.airYawVel = 0;
+    }
+
+    // Dónde y cuándo se va a tocar suelo (auto-nivelado y pose del piloto).
+    const landing = this.predictLanding();
+    this.timeToLand = landing ? landing.t : null;
 
     // Cuerpo de la bici: W/S cabeceo, A/D giro. No cambian la trayectoria.
     const pitchInput = (forward ? 1 : 0) - (back ? 1 : 0);
@@ -346,7 +364,6 @@ export class Bike {
       // y, según se acerca al suelo, pasa a la pendiente del punto donde va a tocar. (Alinearla solo
       // con la velocidad la dejaba de morro: al caer, la trayectoria apunta mucho más abajo que el suelo.)
       const velPitch = Math.atan2(this.vy, Math.hypot(this.vx, this.vz));
-      const landing = this.predictLanding();
       let target = velPitch;
       if (landing) {
         const w = this.airTime / Math.max(1e-3, this.airTime + landing.t);
@@ -354,7 +371,7 @@ export class Bike {
       }
       this.bodyPitch += wrapAngle(target - this.bodyPitch) * (1 - Math.exp(-p.airAutoLevel * dt));
     }
-    const dyaw = -this.airSteer * p.airYawRate * p.airControl * dt;
+    const dyaw = this.airYawVel * dt;
     this.bodyYaw += dyaw;
     this.airSpin += dyaw;
     // Sin A/D, un rumbo un poco torcido se endereza solo hacia la trayectoria. Solo dentro de
@@ -471,6 +488,8 @@ export class Bike {
     this.landings++;
     this.airTime = 0;
     this.grounded = true;
+    this.timeToLand = null;
+    this.airYawVel = 0;
     this.coyoteTimer = 0;
 
     if (crash) {

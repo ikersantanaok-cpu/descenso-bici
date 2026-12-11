@@ -328,7 +328,7 @@ describe('control en el aire y aterrizaje', () => {
   });
 
   it('girada menos de 35° aterriza y se endereza hacia la dirección de avance', () => {
-    // D durante 0,1 s: con la dirección suavizada sigue girando un poco al soltar (~19° en total).
+    // D durante 0,1 s: con la rampa y la amortiguación sigue girando un poco al soltar.
     // Sin la ayuda de rumbo, para medir el error tal cual.
     const noAssist = withParams({ jumpImpulse: 8, airYawAutoLevel: 0 });
     const bike = airJump((_b, t) => ({ ...NO_INPUT, steer: t < 0.1 ? 1 : 0 }), noAssist);

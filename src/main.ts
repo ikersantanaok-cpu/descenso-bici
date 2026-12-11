@@ -116,7 +116,7 @@ function resetBike(pose = startPose(), speed = 0): void {
   prev.y = bike.y;
   prev.z = bike.z;
   seenLandings = bike.landings;
-  model.update(bike, bike.forward, bike.up, 0, false, true);
+  model.update(bike, bike.forward, bike.up, 0, bike, true);
   rig.update(0, bike, Math.sin(bike.yaw), Math.cos(bike.yaw), 0, true);
 }
 resetBike();
@@ -247,7 +247,7 @@ function frame(now: number): void {
   renderPos.y = prev.y + (bike.y - prev.y) * alpha;
   renderPos.z = prev.z + (bike.z - prev.z) * alpha;
   const frameDt = paused ? 0 : dt;
-  model.update(renderPos, bike.forward, bike.up, frameDt, bike.crouching);
+  model.update(renderPos, bike.forward, bike.up, frameDt, bike);
 
   // La cámara sigue la dirección de avance, no la rotación de la bici en el aire.
   const travel = bike.travelYaw;

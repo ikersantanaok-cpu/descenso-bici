@@ -2,6 +2,15 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { renderParams } from '../game/params';
 import type { Vec3 } from '../world/Ground';
+import { poseTarget, riderDrop, stepPose } from './riderPose';
+
+/** Lo que el modelo necesita saber del piloto en cada frame. */
+export interface RiderState {
+  crouching: boolean;
+  grounded: boolean;
+  /** s hasta tocar suelo (en el aire), o null. */
+  timeToLand: number | null;
+}
 
 /** Las 4 zonas coloreables del plan (la pantalla de personalizar llega en el H9). */
 export interface BikeColors {
@@ -68,6 +77,7 @@ export class BikeModel {
   private readonly u = new THREE.Vector3();
   private readonly r = new THREE.Vector3();
   private crouch = 0;
+  private pose = 0;
 
   constructor(
     colors: BikeColors = DEFAULT_COLORS,
@@ -278,7 +288,7 @@ export class BikeModel {
    * Coloca el modelo en `pos`, orientado hacia `forward` con `up` arriba.
    * dt > 0 suaviza la orientación; snap la aplica de golpe (al reiniciar).
    */
-  update(pos: Vec3, forward: Vec3, up: Vec3, dt: number, crouching: boolean, snap = false): void {
+  update(pos: Vec3, forward: Vec3, up: Vec3, dt: number, rider: RiderState, snap = false): void {
     this.f.set(forward.x, forward.y, forward.z).normalize();
     this.u.set(up.x, up.y, up.z);
     // Gram-Schmidt: "arriba" perpendicular a "adelante"
@@ -292,9 +302,12 @@ export class BikeModel {
     this.group.position.set(pos.x, pos.y, pos.z);
 
     // Agacharse: el piloto se encoge hacia los pedales; la cabeza baja crouchDepth.
-    const c = crouching ? 1 : 0;
+    const c = rider.crouching ? 1 : 0;
     this.crouch = snap ? c : this.crouch + (c - this.crouch) * (1 - Math.exp(-12 * dt));
+    // En el aire: se encoge al despegar y se estira poco antes de aterrizar.
+    const target = poseTarget(rider.grounded, rider.timeToLand, this.rp);
+    this.pose = snap ? target : stepPose(this.pose, target, dt, this.rp);
     const riderHeight = 1.32; // de los pedales a lo alto del casco
-    this.rider.scale.y = 1 - (this.rp.crouchDepth / riderHeight) * this.crouch;
+    this.rider.scale.y = 1 - riderDrop(this.crouch, this.pose, this.rp) / riderHeight;
   }
 }
