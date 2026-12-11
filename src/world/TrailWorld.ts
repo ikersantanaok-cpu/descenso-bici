@@ -25,6 +25,8 @@ export class TrailWorld {
   trail!: Trail;
   ground!: GridGround;
   layout!: PropLayout;
+  /** El último JSON con el que se generó (el editor de saltos lo cambia). */
+  def!: TrailDef;
   readonly field: HeightField = { height: (x, z) => this.ground.height(x, z) };
   private terrain: THREE.Group | null = null;
   private trees: THREE.Group | null = null;
@@ -35,6 +37,7 @@ export class TrailWorld {
 
   /** (Re)genera todo desde el JSON. */
   build(def: TrailDef): void {
+    this.def = def;
     this.dispose();
     const trail = buildTrail(def);
     const ground = buildTrailGround(trail);

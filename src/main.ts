@@ -12,6 +12,7 @@ import {
   params,
   raceParams,
   renderParams,
+  reliefParams,
   terrainColorParams,
   trickParams,
 } from './game/params';
@@ -121,10 +122,25 @@ const panel = new DebugPanel(
     Velocidad: fxParams,
     Luz: lightParams,
     'Color del terreno': terrainColorParams,
+    Relieve: reliefParams,
   },
-  // Al soltar un slider de color del terreno se regenera su malla (~1 s).
-  { 'Color del terreno': () => world?.buildTerrain() },
+  // Al soltar un slider de color del terreno se regenera su malla (~1 s); el relieve, el suelo entero.
+  { 'Color del terreno': () => world?.buildTerrain(), Relieve: () => rebuildRelief() },
 );
+
+/** Regenera el suelo con el relieve nuevo (2-3 s) y deja la bici sobre él. */
+function rebuildRelief(): void {
+  if (!world) return;
+  const w = world;
+  loadingEl.textContent = 'Regenerando el relieve…';
+  loadingEl.hidden = false;
+  setTimeout(() => {
+    w.build(w.def);
+    loadingEl.hidden = true;
+    if (!bike.crashed) resetBike({ x: bike.x, z: bike.z, yaw: bike.travelYaw }, bike.totalSpeed);
+    acc = 0;
+  }, 30);
+}
 
 const prev = { x: 0, y: 0, z: 0 };
 const renderPos = { x: 0, y: 0, z: 0 };

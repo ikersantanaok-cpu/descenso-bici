@@ -172,3 +172,18 @@ export const terrainColorParams = {
   stoneSlope: 30, // grados de pendiente a partir de los que el terreno se ve de piedra o tierra desnuda
   faceJitter: 0.05, // variación de luz entre caras vecinas (aspecto low poly)
 };
+
+/**
+ * Relieve del terreno de alrededor (no toca el camino ni sus obstáculos). Al soltar un slider se
+ * regenera el suelo entero (~2-3 s).
+ */
+export const reliefParams = {
+  relief: 1, // 0 = terreno de antes, sin el relieve nuevo; 1 = completo
+  hillAmp: 6, // m de las colinas suaves del entorno (arriba y abajo)
+  hillScale: 90, // m de tamaño típico de las colinas
+  ridgeHeight: 22, // m de las crestas de los bordes del mapa (el cambio de nivel que se ve a lo lejos)
+  cutAmp: 3, // m del talud y el desmonte: un lado del camino sube (tallado en la ladera) y el otro baja
+  cutScale: 140, // m a lo largo del camino en los que el lado alto cambia de lado
+  wallHeight: 2, // m de la pared de tierra o roca baja por fuera de las bermas muy peraltadas
+  wallMinBerm: 35, // grados de peralte desde los que una berma lleva pared por fuera
+};

@@ -48,6 +48,14 @@ const RANGES: Record<string, [number, number, number]> = {
   stonePatches: [0, 1, 0.01],
   stoneSlope: [5, 60, 1],
   faceJitter: [0, 0.2, 0.005],
+  relief: [0, 1, 0.05],
+  hillAmp: [0, 20, 0.5],
+  hillScale: [20, 250, 5],
+  ridgeHeight: [0, 40, 1],
+  cutAmp: [0, 5, 0.1],
+  cutScale: [30, 400, 10],
+  wallHeight: [0, 3, 0.1],
+  wallMinBerm: [10, 60, 1],
   crouchDragFactor: [0.2, 1, 0.05],
   pumpForce: [0, 3, 0.05],
   pumpWindow: [2, 20, 0.5],
@@ -278,6 +286,7 @@ export class DebugPanel {
       Velocidad: 'fxParams',
       Luz: 'lightParams',
       'Color del terreno': 'terrainColorParams',
+      Relieve: 'reliefParams',
     };
     const text = Object.entries(this.groups)
       .map(([name, obj]) => {

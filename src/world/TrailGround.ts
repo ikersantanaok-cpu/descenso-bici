@@ -1,4 +1,6 @@
+import { reliefParams } from '../game/params';
 import type { HeightField } from './Ground';
+import { fbm, valueNoise } from './noise';
 import { smoothstep } from './profiles';
 import type { Trail } from './TrailBuilder';
 
@@ -110,33 +112,96 @@ export class GridGround implements HeightField {
   }
 }
 
+export type ReliefParams = typeof reliefParams;
+
+/** m de subida de la pared por fuera de las bermas (a lo ancho): ~37° como mucho. */
+const WALL_RUN = 4;
+/** m a lo largo del camino en los que la pared aparece y desaparece en los extremos de la berma. */
+const WALL_RAMP = 8;
+
+/** Por cada muestra del camino: hacia qué lado sube el desmonte (−1 a 1) y si hay pared y a qué lado. */
+interface ReliefSamples {
+  cut: Float32Array;
+  wall: Float32Array;
+}
+
+function reliefSamples(trail: Trail, idx: number[], r: ReliefParams): ReliefSamples {
+  const cut = new Float32Array(idx.length);
+  const wall = new Float32Array(idx.length);
+  const berms = trail.obstacles.filter((o) => o.def.type === 'berm' && 'angle' in o.def && o.def.angle >= r.wallMinBerm);
+  idx.forEach((i, k) => {
+    const s = i * trail.step;
+    // Ruido lento a lo largo del camino: el lado alto cambia cada cutScale m más o menos.
+    cut[k] = Math.max(-1, Math.min(1, (valueNoise(s / Math.max(10, r.cutScale), 0.5, 21) - 0.5) * 4));
+    for (const b of berms) {
+      const m = smoothstep(b.s0 - WALL_RAMP, b.s0, s) * (1 - smoothstep(b.s1, b.s1 + WALL_RAMP, s));
+      // Por fuera de la curva: el lado alto del peralte en el centro de la berma (+ = derecha).
+      if (m > 0) wall[k] = m * Math.sign(trail.sample(trail.bank, (b.s0 + b.s1) / 2));
+    }
+  });
+  return { cut, wall };
+}
+
 /**
  * Terreno natural: la altura de la spline (sin obstáculos) promediada por distancia, para que la
  * ladera siga la bajada, más unas laderas que suben al alejarse del camino y algo de ondulación.
+ * Encima, el relieve (reliefParams): talud y desmonte a los lados del camino, paredes bajas por
+ * fuera de las bermas muy peraltadas, colinas y crestas en los bordes. Todo empieza en `edge`, donde
+ * acaba la transición del camino: el camino y sus bordes no cambian.
  */
-function naturalAt(trail: Trail, coarseIdx: number[], x: number, z: number, edge: number): number {
+function naturalAt(trail: Trail, coarseIdx: number[], x: number, z: number, edge: number, r: ReliefParams, rs: ReliefSamples): number {
   let wSum = 0;
   let hSum = 0;
+  let cutSum = 0;
+  let wallSum = 0;
+  let wallW = 0;
   let minD2 = Infinity;
-  for (const i of coarseIdx) {
-    const d2 = (trail.x[i] - x) ** 2 + (trail.z[i] - z) ** 2;
+  const relief = r.relief > 0;
+  for (let k = 0; k < coarseIdx.length; k++) {
+    const i = coarseIdx[k];
+    const dx = x - trail.x[i];
+    const dz = z - trail.z[i];
+    const d2 = dx * dx + dz * dz;
     if (d2 < minD2) minD2 = d2;
     // Peso por distancia, suavizado en ~8 m: entre dos tramos a distinta altura (una horquilla)
     // la ladera queda continua y sin paredes.
     const w = 1 / Math.pow(d2 + 64, 1.5);
     wSum += w;
     hSum += w * trail.baseY[i];
+    if (!relief) continue;
+    // Lateral respecto a esta muestra (+ = derecha, que es (−dirZ, dirX)).
+    const lat = -dx * trail.dirZ[i] + dz * trail.dirX[i];
+    const latOut = Math.abs(lat) - edge;
+    // Desmonte y talud: un lado sube y el otro baja, desde el borde de la transición.
+    // Es cosa de junto al camino: se apaga a ~10 m de la transición (lejos mandan colinas y crestas, y entre
+    // dos tramos cercanos de una horquilla no se suman dos desmontes).
+    cutSum += w * rs.cut[k] * (lat / Math.sqrt(lat * lat + 9)) * smoothstep(-6, 8, latOut) * (1 - smoothstep(2, 10, latOut));
+    // Pared: solo por el lado de fuera de la berma, con un peso más local (la curva es cerrada).
+    const w2 = 1 / ((d2 + 16) * (d2 + 16));
+    wallW += w2;
+    if (rs.wall[k] !== 0 && lat * rs.wall[k] > 0) wallSum += w2 * Math.abs(rs.wall[k]) * smoothstep(0, WALL_RUN, latOut);
   }
   const dist = Math.sqrt(minD2);
   const out = Math.max(0, dist - edge);
   const sides = 9 * (1 - Math.exp(-((out / 22) ** 2)));
   const waves = (0.7 * Math.sin(x * 0.11 + 1.3) * Math.sin(z * 0.09 - 0.4) + 0.4 * Math.sin(x * 0.27 + z * 0.19)) *
     smoothstep(0, 10, out);
-  return hSum / wSum + sides + waves;
+  let extra = 0;
+  if (relief) {
+    const hs = Math.max(10, r.hillScale);
+    const hills = r.hillAmp * (fbm(x / hs, z / hs, 31) - 0.5) * 2 * smoothstep(6, 40, out);
+    const ridge = r.ridgeHeight * smoothstep(30, 78, out) * (0.45 + 0.8 * fbm(x / 55, z / 55, 37));
+    extra = r.relief * (r.cutAmp * (cutSum / wSum) + r.wallHeight * (wallSum / wallW) + hills + ridge);
+  }
+  return hSum / wSum + sides + waves + extra;
 }
 
-/** Construye la rejilla de altura del trail. */
-export function buildTrailGround(trail: Trail, opts: Partial<GroundOptions> = {}): GridGround {
+/** Construye la rejilla de altura del trail (con el relieve de `relief`, por defecto reliefParams). */
+export function buildTrailGround(
+  trail: Trail,
+  opts: Partial<GroundOptions> = {},
+  relief: ReliefParams = reliefParams,
+): GridGround {
   const o = { ...DEFAULT_GROUND, ...opts };
   let maxHalf = 0;
   let xMin = Infinity;
@@ -164,10 +229,11 @@ export function buildTrailGround(trail: Trail, opts: Partial<GroundOptions> = {}
   for (let i = 0; i < trail.count; i += every) coarseIdx.push(i);
   if (coarseIdx[coarseIdx.length - 1] !== trail.count - 1) coarseIdx.push(trail.count - 1);
 
+  const rs = reliefSamples(trail, coarseIdx, relief);
   const natural: Grid = { x0, z0, cell: C, nx, nz, data: new Float32Array(nx * nz) };
   for (let j = 0; j < nz; j++) {
     for (let i = 0; i < nx; i++) {
-      natural.data[j * nx + i] = naturalAt(trail, coarseIdx, x0 + i * C, z0 + j * C, reach);
+      natural.data[j * nx + i] = naturalAt(trail, coarseIdx, x0 + i * C, z0 + j * C, reach, relief, rs);
     }
   }
 
