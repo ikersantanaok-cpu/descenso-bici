@@ -1,3 +1,5 @@
+import { params as defaultParams, type BikeParams } from '../game/params';
+import { buildTable, type TableDef, type TableInfo } from './Jumps';
 import { smoothstep } from './profiles';
 import { catmullRom, resample, type Point3 } from './Spline';
 
@@ -33,7 +35,8 @@ export interface BermDef {
   angle: number;
 }
 
-export type ObstacleDef = RollerDef | BermDef;
+export type { TableDef, TableInfo } from './Jumps';
+export type ObstacleDef = RollerDef | BermDef | TableDef;
 
 export interface TrailDef {
   name: string;
@@ -55,6 +58,8 @@ export interface PlacedObstacle {
   index: number;
   s0: number;
   s1: number;
+  /** Medidas calculadas del salto (solo tables). */
+  table?: TableInfo;
 }
 
 export interface Projection {
@@ -287,14 +292,19 @@ function addBerm(trail: Trail, o: BermDef, s0: number): number {
   return s1;
 }
 
-/** Construye el camino completo desde el JSON. */
-export function buildTrail(def: TrailDef): Trail {
+/** Construye el camino completo desde el JSON. Los saltos se calculan con los parámetros de física. */
+export function buildTrail(def: TrailDef, p: BikeParams = defaultParams): Trail {
   const trail = new Trail(def);
   const order = def.obstacles.map((o, index) => ({ o, index })).sort((a, b) => a.o.t - b.o.t);
   for (const { o, index } of order) {
     const s0 = trail.tToS(o.t);
     let s1: number;
+    let table: TableInfo | undefined;
     switch (o.type) {
+      case 'table':
+        table = buildTable(trail.h, trail.indexAt(s0), SAMPLE_STEP, o, p);
+        s1 = table.landingEnd;
+        break;
       case 'roller':
         s1 = addRoller(trail, o, s0);
         break;
@@ -304,7 +314,7 @@ export function buildTrail(def: TrailDef): Trail {
       default:
         throw new Error(`Tipo de obstáculo desconocido: ${(o as { type: string }).type}`);
     }
-    trail.obstacles.push({ def: o, index, s0, s1 });
+    trail.obstacles.push({ def: o, index, s0, s1, table });
   }
   return trail;
 }
