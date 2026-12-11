@@ -73,6 +73,8 @@ export class Bike {
   speed = 0;
   /** Dirección suavizada, de -1 a 1. */
   steer = 0;
+  /** Giro en el aire suavizado, de -1 a 1. Empieza en 0 en cada despegue. */
+  airSteer = 0;
   grounded = true;
   airTime = 0;
   crouching = false;
@@ -102,6 +104,13 @@ export class Bike {
   private jumpBufferTimer = 0;
   private bufferedJump = false;
   private takeoffNormal: Vec3 = { x: 0, y: 1, z: 0 };
+  /**
+   * Teclas que ya estaban pulsadas al despegar: no actúan en el aire hasta que se sueltan.
+   * Así, venir con W o girando con A/D no te pone de morro ni te hace girar sin querer.
+   */
+  private lockForward = false;
+  private lockBack = false;
+  private lockSteer = 0;
 
   constructor(
     readonly ground: HeightField,
@@ -126,6 +135,9 @@ export class Bike {
     this.yaw = yaw;
     this.speed = speed;
     this.steer = 0;
+    this.airSteer = 0;
+    this.lockForward = this.lockBack = false;
+    this.lockSteer = 0;
     this.grounded = true;
     this.airTime = 0;
     this.crouching = false;
@@ -195,7 +207,7 @@ export class Bike {
     const jump = input.jump || this.bufferedJump;
     this.bufferedJump = false;
     if (crest || jump) {
-      this.takeoff(dx, dz, sin, cos, prof.slope, crest, jump);
+      this.takeoff(dx, dz, sin, cos, prof.slope, crest, jump, input);
       this.stepAir(dt, { ...input, jump: false });
       return;
     }
@@ -220,8 +232,13 @@ export class Bike {
     slope: number,
     crest: boolean,
     jump: boolean,
+    input: BikeInput,
   ): void {
     const p = this.p;
+    this.lockForward = input.forward;
+    this.lockBack = input.back;
+    this.lockSteer = Math.sign(input.steer);
+    this.airSteer = 0;
     this.vx = dx * this.speed * cos;
     this.vy = this.speed * sin;
     this.vz = dz * this.speed * cos;
@@ -271,8 +288,17 @@ export class Bike {
       }
     }
 
+    // Las teclas mantenidas desde el suelo no cuentan hasta soltarlas.
+    if (!input.forward) this.lockForward = false;
+    if (!input.back) this.lockBack = false;
+    if (Math.sign(input.steer) !== this.lockSteer) this.lockSteer = 0;
+    const forward = input.forward && !this.lockForward;
+    const back = input.back && !this.lockBack;
+    const steerIn = this.lockSteer !== 0 ? 0 : clamp(input.steer, -1, 1);
+    this.airSteer = approach(this.airSteer, steerIn, dt / Math.max(p.steerRamp, 1e-3));
+
     // Cuerpo de la bici: W/S cabeceo, A/D giro. No cambian la trayectoria.
-    const pitchInput = (input.forward ? 1 : 0) - (input.back ? 1 : 0);
+    const pitchInput = (forward ? 1 : 0) - (back ? 1 : 0);
     if (pitchInput !== 0) {
       this.bodyPitch -= pitchInput * p.airPitchRate * p.airControl * dt;
     } else {
@@ -288,9 +314,19 @@ export class Bike {
       }
       this.bodyPitch += wrapAngle(target - this.bodyPitch) * (1 - Math.exp(-p.airAutoLevel * dt));
     }
-    const dyaw = -this.steer * p.airYawRate * p.airControl * dt;
+    const dyaw = -this.airSteer * p.airYawRate * p.airControl * dt;
     this.bodyYaw += dyaw;
     this.airSpin += dyaw;
+    // Sin A/D, un rumbo un poco torcido se endereza solo hacia la trayectoria. Solo dentro de
+    // airYawAssistAngle: una media vuelta no se arregla sola.
+    if (steerIn === 0 && Math.hypot(this.vx, this.vz) > 0.5) {
+      const err = wrapAngle(Math.atan2(this.vx, this.vz) - this.bodyYaw);
+      if (Math.abs(err) < p.airYawAssistAngle * DEG) {
+        const fix = err * (1 - Math.exp(-p.airYawAutoLevel * dt));
+        this.bodyYaw += fix;
+        this.airSpin += fix;
+      }
+    }
 
     // Integración exacta de la parábola (con Euler la bici caería el doble en el primer
     // paso y, justo en el umbral de despegue, volvería a tocar suelo en el mismo frame).

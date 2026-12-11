@@ -440,6 +440,8 @@ Decisión sobre los rollers (H2): se queda la regla de despegue y se cambia la f
 
 Decisión sobre el auto-nivelado en el aire (H2): sin W/S la bici sigue la trayectoria al principio del vuelo y pasa a la pendiente del punto donde va a aterrizar (predicho siguiendo la parábola) según se acerca. Alinearla solo con la velocidad la dejaba de morro: hasta -20° de error con Espacio en el labio; ahora 0 a 2° en vuelos largos.
 
+Ajuste tras la primera prueba (H2): las teclas W/S/A/D que ya estaban pulsadas al despegar no actúan en el aire hasta soltarlas (venir con W te ponía de morro; despegar girando te hacía girar en el aire y caer por rumbo). Además, sin A/D el rumbo se endereza solo hacia la trayectoria si va torcido menos de 45° (`airYawAutoLevel`, `airYawAssistAngle`); una media vuelta sigue siendo caída. Piloto y bici más detallados, fusionados por material (~9 draw calls).
+
 Listo cuando: 10 minutos jugando en una pista de pruebas se sienten bien y nadie se queja del control.
 
 ### H3. Generador de trails

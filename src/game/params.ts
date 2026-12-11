@@ -37,6 +37,8 @@ export const params = {
   airPitchRate: 2.5, // rad/s de cabeceo con W/S
   airYawRate: 5, // rad/s de giro con A/D (un 360° en ~1,3 s)
   airAutoLevel: 1.5, // 1/s, sin W/S la bici se alinea sola con la trayectoria
+  airYawAutoLevel: 2, // 1/s, sin A/D el rumbo se endereza solo hacia la trayectoria
+  airYawAssistAngle: 45, // grados: solo se endereza solo si va torcido menos que esto
   crashAngle: 35, // grados de margen al aterrizar (cabeceo y rumbo)
 };
 

@@ -261,8 +261,8 @@ describe('control en el aire y aterrizaje', () => {
   // Salto largo en llano para tener tiempo de girar: impulso de 8 m/s → ~1,6 s en el aire.
   const big = withParams({ jumpImpulse: 8 });
 
-  function airJump(inputAt: (b: Bike, airT: number) => BikeInput): Bike {
-    const bike = new Bike(field(flat), big);
+  function airJump(inputAt: (b: Bike, airT: number) => BikeInput, pp: BikeParams = big): Bike {
+    const bike = new Bike(field(flat), pp);
     bike.reset(0, 0, 0, 8);
     bike.step(DT, { ...NO_INPUT, jump: true });
     let airT = DT;
@@ -329,11 +329,24 @@ describe('control en el aire y aterrizaje', () => {
 
   it('girada menos de 35° aterriza y se endereza hacia la dirección de avance', () => {
     // D durante 0,1 s: con la dirección suavizada sigue girando un poco al soltar (~19° en total).
-    const bike = airJump((_b, t) => ({ ...NO_INPUT, steer: t < 0.1 ? 1 : 0 }));
+    // Sin la ayuda de rumbo, para medir el error tal cual.
+    const noAssist = withParams({ jumpImpulse: 8, airYawAutoLevel: 0 });
+    const bike = airJump((_b, t) => ({ ...NO_INPUT, steer: t < 0.1 ? 1 : 0 }), noAssist);
     expect(bike.crashed).toBeNull();
     expect(Math.abs(bike.lastLanding!.yawError)).toBeGreaterThan(15);
     // Iba recta hacia +Z: después de aterrizar sigue hacia +Z.
     expect(Math.abs(wrapAngle(bike.yaw))).toBeLessThan(0.01);
+  });
+
+  it('sin A/D, un rumbo un poco torcido se endereza solo antes de aterrizar', () => {
+    const bike = airJump((_b, t) => ({ ...NO_INPUT, steer: t < 0.1 ? 1 : 0 }));
+    expect(bike.crashed).toBeNull();
+    expect(Math.abs(bike.lastLanding!.yawError)).toBeLessThan(5);
+  });
+
+  it('la ayuda de rumbo no salva una media vuelta', () => {
+    const bike = airJump((b) => ({ ...NO_INPUT, steer: Math.abs(b.airSpin) < Math.PI ? 1 : 0 }));
+    expect(bike.crashed).toBe('rumbo');
   });
 
   it('una caída deja la bici quieta hasta reset()', () => {
@@ -390,5 +403,59 @@ describe('suelo', () => {
       return Math.abs(bike.yaw);
     };
     expect(turnAfter(5)).toBeGreaterThan(turnAfter(15) * 1.3);
+  });
+});
+
+describe('teclas mantenidas desde el suelo', () => {
+  const big = withParams({ jumpImpulse: 8 });
+
+  /** Salta en llano con `held` pulsado desde antes del despegue y lo mantiene todo el vuelo. */
+  function jumpHolding(held: Partial<BikeInput>, after?: (b: Bike, t: number) => BikeInput): Bike {
+    const bike = new Bike(field(flat), big);
+    bike.reset(0, 0, 0, 10);
+    simulate(bike, 0.3, () => ({ ...NO_INPUT, ...held }));
+    bike.step(DT, { ...NO_INPUT, ...held, jump: true });
+    let t = DT;
+    for (let i = 0; i < 3 / DT && !bike.grounded; i++) {
+      bike.step(DT, after ? after(bike, t) : { ...NO_INPUT, ...held });
+      t += DT;
+    }
+    return bike;
+  }
+
+  it('saltar con W pulsada no pone la bici de morro', () => {
+    const bike = jumpHolding({ forward: true });
+    expect(bike.crashed).toBeNull();
+    expect(Math.abs(bike.lastLanding!.pitchError)).toBeLessThan(10);
+  });
+
+  it('saltar con S pulsada (frenando) no levanta el morro', () => {
+    const bike = jumpHolding({ back: true });
+    expect(bike.crashed).toBeNull();
+  });
+
+  it('saltar en plena curva con D pulsada no gira la bici en el aire', () => {
+    const bike = jumpHolding({ steer: 1 });
+    expect(bike.crashed).toBeNull();
+    expect(Math.abs(bike.lastLanding!.yawError)).toBeLessThan(5);
+  });
+
+  it('despegar en una cresta girando con A tampoco gira la bici', () => {
+    const bike = new Bike(field(table(TABLE_START, TABLE)));
+    bike.reset(0, 0, 0, 11);
+    const tr = simulate(bike, 3, () => ({ ...NO_INPUT, steer: -0.3 }));
+    expect(tr.everAirborne).toBe(true);
+    expect(bike.crashed).toBeNull();
+  });
+
+  it('soltar y volver a pulsar en el aire sí gira', () => {
+    // D mantenida, suelta a los 0,1 s y vuelta a pulsar de 0,2 a 0,5 s.
+    const bike = jumpHolding({ steer: 1 }, (_b, t) => ({ ...NO_INPUT, steer: t < 0.1 || (t > 0.2 && t < 0.5) ? 1 : 0 }));
+    expect(Math.abs(bike.airSpin)).toBeGreaterThan(60 * (Math.PI / 180));
+  });
+
+  it('al despegar se mantiene la dirección del suelo para cuando aterrices', () => {
+    const bike = jumpHolding({ steer: 1 });
+    expect(bike.steer).toBe(1);
   });
 });
