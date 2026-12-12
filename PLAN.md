@@ -426,11 +426,11 @@ Publicación:
 - H4: hecho y validado por Iker, fusionado en `main`. Trail 1 Flow, dificultad fácil; tiempos de medalla 70 / 78 / 88 s, aún provisionales.
 - Pulido visual (piezas 4, 5 y 6: luz y color, sensación de velocidad, relieve): hecho, fusionado en `main` y publicado. Al fusionarlo el despliegue falló en `npm test` porque el runner de GitHub es más lento al generar el Flow con relieve: se subió el tiempo máximo de los tests (30 s) y el test de "rejilla en menos de 3 s" admite 15 s cuando corre en CI.
 - H5 (fantasma y récords): hecho y validado por Iker, fusionado en `main` y publicado. Pieza A: fantasma (`src/game/Ghost.ts`) y récords en localStorage (`src/save/Storage.ts`); pieza B: fantasma en pantalla, diferencia en checkpoints, pantalla de resultados con récords y grupo Fantasma y sección Récords en F1.
-- H6 (trucos y puntos): hecho en la rama `h6-tricks` (3 piezas), pendiente de que Iker lo pruebe.
+- H6 (trucos y puntos): hecho y validado por Iker, fusionado en `main` y publicado (3 piezas y la corrección tras la primera prueba).
   - Pieza A, puntuación del plan: hecha. Puntos base por truco (whip 100, tabletop 150, no-hander 120, 360 300), tiempo mínimo de aire por truco, multiplicador por tiempo de aire y combos (×1,5 con 2, ×2 con 3), cobrados al aterrizar (limpio todo, sucio × trickDirtyFactor, caída pierde el salto). Sustituye a los puntos por segundo mantenido.
   - Pieza B, giro 360°: hecha. Con A/D en el aire, a los dos lados, combinable con los otros trucos. Necesita ~1,28 s de aire: en el Flow solo sale saltando con Espacio (1,72-1,80 s de aire); sin Espacio (1,0-1,1 s) no da tiempo. `airYawRate` no se ha tocado.
   - Pieza C, HUD y resultados: hecha. Abajo en el centro, en el aire, el truco o el combo ("Whip + Tabletop x1,5") y los puntos del salto; al aterrizar, los puntos cobrados en verde, a medias en amarillo (sucio) o perdidos en rojo (caída) durante `trickTextTime` s. Total de la run bajo el cronómetro ("1.250 pts"). Resultados y récord de puntos usan el total nuevo.
-- Corrección del H6 (rama `h6-tricks`), tras la primera prueba de Iker:
+- Corrección del H6, tras la primera prueba de Iker:
   - Pieza A, el 360 no puntuaba: hecha. A/D pulsada al despegar ya no se bloquea hasta soltarla; empieza a girar tras `airHeldYawDelay` (0,15 s). W/S siguen bloqueadas.
   - Pieza B0, reasignación de controles: hecha. Tabletop en Z, no-hander en X, C reservada; ↑ / ↓ quedan para los flips (pieza B). Ayuda en pantalla actualizada.
   - Pieza B, frontflip y backflip: hecha. Solo salen saltando con Espacio. Parámetros en F1 (flipRate, flipLevelOff, flipLevelRate, flipAssistAngle, backflipBase, frontflipBase, flipMinAir).
@@ -438,7 +438,7 @@ Publicación:
   - Pieza D, referencias: hecha. `REFERENCIAS.md` con notas de texto (bici de descenso, postura del piloto y poses, diseño de flow trails) para el Flow v2 y el H12; las imágenes se miraron en `referencias/tmp/` (fuera de git) y se borraron.
 - Flow v2, H7 a H12: sin empezar.
 
-Siguiente paso: que Iker pruebe el H6 en la rama `h6-tricks` (trucos y combos en los tables del Flow, un 360 saltando con Espacio, aterrizajes limpio, sucio y caída, total bajo el cronómetro y en los resultados) y ajuste en F1 el grupo Trucos. Con su visto bueno, fusionar en `main` y seguir con el H7.
+Siguiente paso: el Flow v2 (rediseño del Flow, ver su hito; va antes del H7), en una rama propia. Sin empezar.
 
 ## Hitos como checklist
 
@@ -544,7 +544,7 @@ Decisión sobre los récords (H5, pieza A): `src/save/Storage.ts`, una clave por
 
 Decisión sobre la carrera contra el fantasma (H5, pieza B): al salir de la línea se toma como rival el récord guardado (fantasma y pasos por checkpoint); si en esa run lo bates, el nuevo fantasma es el rival desde la siguiente. El fantasma (`src/render/GhostModel.ts`) es la bici y el piloto en pose de reposo fusionados en una sola malla azul clara semitransparente (1 draw call, sin sombra; no lleva la inclinación ni los trucos). En la salida espera en la línea; en carrera va al tiempo del cronómetro (interpolado como la bici); tras tu meta sigue hasta la suya y desaparece; en práctica no sale. Tras un teletransporte parpadea `ghostBlinkTime` s. En cada checkpoint, bajo el cronómetro, la diferencia con el paso del récord por ese checkpoint en centésimas (`-0,32 s` en verde, `+0,40 s` en rojo) durante `splitShowTime` s. Pantalla de resultados (textos en `src/game/RunResult.ts`, con tests): tiempo, "Nuevo récord", diferencia con el fantasma, medalla, puntos de trucos de la run (cada aterrizaje en carrera suma lo que dio el salto), "Nuevo récord" de puntos, récords actuales, tiempos de medalla y avisos (primera run, almacenamiento). Si el editor de saltos cambia el trail, hasta recargar las runs no guardan récords (se avisa). F1: grupo Fantasma (`showGhost`, `ghostOpacity`, `ghostBlinkTime`, `splitShowTime`) y sección Récords con el récord actual y botones "Mostrar / ocultar fantasma" y "Borrar récords de este trail".
 
-### H6. Tricks y puntos (hecho en la rama `h6-tricks`, pendiente de que Iker lo pruebe)
+### H6. Tricks y puntos ✅ hecho (validado por Iker)
 
 Adelantado al cerrar el H2 (versión mínima; actualizado: aterrizar con whip o tabletop pulsado a medio hacer o más es caída, `trickCrashFraction`): las flechas solo actúan en el aire. ← / → whip (la bici gira y se tumba hasta 40° y 65°), ↑ tabletop (se tumba 80°), ↓ no-hander (el piloto levanta los brazos). Es solo visual: no cambia la velocidad ni la trayectoria. Cada truco puntúa por el tiempo que se mantiene (puntos por segundo, mínimo 0,15 s), y al aterrizar se suman enteros (limpio), a la mitad (sucio) o se pierden (caída). Un texto pequeño muestra el truco y los puntos del salto. Parámetros en la sección "Trucos" del panel F1 (`trickParams`). Sin combos, sin multiplicadores por altura y sin récord de puntos todavía. (La puntuación por segundo se sustituyó en el H6 por la del plan: ver "Decisión sobre los puntos".)
 
@@ -555,7 +555,7 @@ Decisión sobre el whip (antes del H4): se probó un whip con la trasera girando
 - [x] Combos y multiplicadores (pieza A)
 - [x] Puntos en el HUD y récord de puntos por trail (pieza C; el récord ya existía desde el H5)
 
-Listo cuando: hacer un trick en un table de Flow es divertido y arriesgado.
+Listo cuando: hacer un trick en un table de Flow es divertido y arriesgado. Cumplido: validado por Iker tras la corrección (360 con A/D mantenida, flips, Z/X para las poses).
 
 Decisión sobre los puntos (H6, pieza A): `src/game/Tricks.ts`, `scoreJump`. Los puntos ya no van por segundo mantenido (whipPoints, tabletopPoints y noHanderPoints desaparecen). Un truco de flechas está "hecho" si se mantiene al menos `trickMinHold` (0,15 s) y cuenta si además el salto dura al menos su tiempo mínimo de aire (`whipMinAir` 0,4 s, `tabletopMinAir` 0,5 s, `noHanderMinAir` 0,4 s, `spinMinAir` 0). Puntos del salto = suma de bases (`whipBase` 100, `tabletopBase` 150, `noHanderBase` 120, `spinBase` 300 por vuelta) × multiplicador de aire × combo. El multiplicador de aire es 1 hasta `airBonusStart` (0,6 s) y sube `airBonusRate` (0,75) por segundo con tope `airBonusMax` (2): un table del Flow sin Espacio (~1,08 s) da ×1,36 y con Espacio (~1,75 s) ×1,86. Se usa solo el tiempo de aire porque ya crece con la altura. Combo por trucos distintos: `combo2` ×1,5 y `combo3` ×2 (3 o más); repetir el mismo truco no es combo. Se cobra al aterrizar: limpio todo, sucio × `trickDirtyFactor` (0,5), caída 0 (lo cobrado en saltos anteriores no se toca). La parte visual, los topes y la caída con el whip o el tabletop pulsado no cambian.
 
