@@ -435,7 +435,7 @@ Publicación:
   - Pieza B0, reasignación de controles: hecha. Tabletop en Z, no-hander en X, C reservada; ↑ / ↓ quedan para los flips (pieza B). Ayuda en pantalla actualizada.
   - Pieza B, frontflip y backflip: hecha. Solo salen saltando con Espacio. Parámetros en F1 (flipRate, flipLevelOff, flipLevelRate, flipAssistAngle, backflipBase, frontflipBase, flipMinAir).
   - Pieza C, hitos nuevos: hecha. Añadidos Flow v2 (antes del H7), H12 (personaje y bici) y Futuro; controles reasignables en el H9.
-  - Pieza D, referencias (REFERENCIAS.md): pendiente.
+  - Pieza D, referencias: hecha. `REFERENCIAS.md` con notas de texto (bici de descenso, postura del piloto y poses, diseño de flow trails) para el Flow v2 y el H12; las imágenes se miraron en `referencias/tmp/` (fuera de git) y se borraron.
 - Flow v2, H7 a H12: sin empezar.
 
 Siguiente paso: que Iker pruebe el H6 en la rama `h6-tricks` (trucos y combos en los tables del Flow, un 360 saltando con Espacio, aterrizajes limpio, sucio y caída, total bajo el cronómetro y en los resultados) y ajuste en F1 el grupo Trucos. Con su visto bueno, fusionar en `main` y seguir con el H7.
