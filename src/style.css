@@ -153,10 +153,10 @@ canvas {
   margin-bottom: 2px;
 }
 
-/* Truco del salto actual (pequeño, bajo el centro) */
+/* Truco del salto actual: pequeño, abajo en el centro (sobre la ayuda), sin tapar el camino. */
 #trick {
   position: fixed;
-  top: 62%;
+  bottom: 44px;
   left: 50%;
   transform: translateX(-50%);
   color: #fff;
@@ -164,6 +164,24 @@ canvas {
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
   white-space: nowrap;
   pointer-events: none;
+}
+
+#trick.clean {
+  color: #7ff08a;
+}
+
+#trick.dirty {
+  color: #ffd45c;
+}
+
+#trick.lost {
+  color: #ff6b5f;
+}
+
+/* Puntos de trucos de la run, bajo el cronómetro. */
+#race-score {
+  font: 700 18px/1.2 ui-monospace, Consolas, monospace;
+  color: #ffe9a8;
 }
 
 /* Pantalla de carga mientras se genera el trail. */

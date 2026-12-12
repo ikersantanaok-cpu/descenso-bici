@@ -42,10 +42,17 @@ export const params = {
   airYawRate: 5, // rad/s, velocidad máxima de giro con A/D (un 360° en ~1,4 s)
   airYawRampIn: 0.25, // s que tarda el giro en el aire en ir de 0 a la velocidad máxima
   airYawDamping: 10, // 1/s, frenada del giro al soltar A/D (10 → casi parado en 0,3 s)
+  airHeldYawDelay: 0.15, // s: A/D pulsada ya al despegar empieza a girar la bici tras este tiempo (W/S no, hasta soltarlas)
   airAutoLevel: 1.5, // 1/s, sin W/S la bici se alinea sola con la trayectoria
   airYawAutoLevel: 2, // 1/s, sin A/D el rumbo se endereza solo hacia la trayectoria
   airYawAssistAngle: 45, // grados: solo se endereza solo si va torcido menos que esto
   airRollAutoLevel: 4, // 1/s, en el aire la bici se inclina de lado hacia el peralte de donde va a caer
+
+  // Flips (↑ frontflip, ↓ backflip). W/S siguen con airPitchRate; esto es solo durante el flip.
+  flipRate: 4.5, // rad/s de cabeceo con ↑ / ↓ mantenida
+  flipLevelOff: 30, // grados de cabeceo dados con ↑ / ↓ desde los que hay "flip en curso" y el auto-nivelado normal se apaga
+  flipLevelRate: 6, // 1/s: al soltar ↑ / ↓ con un flip en curso, la bici se endereza hacia el aterrizaje a este ritmo
+  flipAssistAngle: 60, // grados: con un flip en curso solo se endereza sola si le falta menos que esto (media vuelta no se arregla)
 
   // Zonas de aterrizaje (grados). Hasta "Clean" es limpio; entre "Clean" y "Crash", sucio
   // (pierdes velocidad y te deslizas, sin reinicio); por encima de "Crash", caída.
@@ -65,13 +72,28 @@ export type BikeParams = typeof params;
 export const trickParams = {
   whipRoll: 65, // grados que se tumba la bici en el whip (← / →), tope duro 90
   whipYaw: 40, // grados que gira la bici sobre su eje vertical en el whip, tope duro 90
-  tabletopRoll: 80, // grados que se tumba la bici en el tabletop (↑)
+  tabletopRoll: 80, // grados que se tumba la bici en el tabletop (Z)
   trickInTime: 0.25, // s para llegar al truco completo
   trickOutTime: 0.2, // s para volver a 0 al soltar la tecla
   trickMinHold: 0.15, // s mínimos con la tecla pulsada para que el truco cuente
-  whipPoints: 150, // puntos por segundo mantenido
-  tabletopPoints: 200,
-  noHanderPoints: 150,
+  // Puntos (H6). Puntos del salto = suma de base × multiplicador de aire × combo; se cobran al aterrizar.
+  whipBase: 100, // puntos base del whip (← / →)
+  tabletopBase: 150, // puntos base del tabletop (Z)
+  noHanderBase: 120, // puntos base del no-hander (X)
+  spinBase: 300, // puntos base del giro 360° (A/D en el aire), por cada vuelta completa
+  whipMinAir: 0.4, // s mínimos de aire del salto para que el whip cuente
+  tabletopMinAir: 0.5, // s mínimos de aire para el tabletop
+  noHanderMinAir: 0.4, // s mínimos de aire para el no-hander
+  spinMinAir: 0, // s mínimos de aire para el 360 (ya necesita ~1,3 s para dar la vuelta)
+  backflipBase: 300, // puntos base del backflip (↓), por cada vuelta completa
+  frontflipBase: 350, // puntos base del frontflip (↑), por cada vuelta completa
+  flipMinAir: 0.8, // s mínimos de aire para que un flip cuente
+  airBonusStart: 0.6, // s de aire a partir de los que los puntos se multiplican
+  airBonusRate: 0.75, // cuánto sube el multiplicador por cada s de aire por encima de airBonusStart
+  airBonusMax: 2, // tope del multiplicador por aire
+  combo2: 1.5, // multiplicador con 2 trucos distintos en el mismo salto
+  combo3: 2, // multiplicador con 3 o más
+  trickTextTime: 1.5, // s que se ve el aviso de puntos cobrados o perdidos al aterrizar
   trickDirtyFactor: 0.5, // parte de los puntos que se queda en un aterrizaje sucio
   trickCrashFraction: 0.5, // whip o tabletop aún pulsado al tocar suelo y torcido más que esto del máximo: caída
 };
@@ -129,7 +151,7 @@ export const renderParams = {
   airExtendHeight: 0.06, // m que se estira antes de aterrizar
   airExtendLead: 0.25, // s antes de tocar suelo en los que empieza a estirarse
   airPoseRate: 9, // 1/s, rapidez del cambio de pose
-  noHanderArmAngle: 95, // grados que levanta los brazos en el no-hander (↓)
+  noHanderArmAngle: 95, // grados que levanta los brazos en el no-hander (X)
 };
 
 /** Carrera: salida, reaparición y tecla R. */

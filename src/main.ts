@@ -20,7 +20,8 @@ import {
 } from './game/params';
 import { formatTime, HoldKey, Race, type RaceEvent } from './game/Race';
 import { buildResultView, checkpointText, type Diff } from './game/RunResult';
-import { TRICK_LABEL } from './game/Tricks';
+import { completedSpins, flipName, type TrickName } from './game/Tricks';
+import { RunScore, airLine, landingLine, type HudLine } from './game/trickHud';
 import { BikeModel } from './render/BikeModel';
 import { Environment } from './render/Environment';
 import { GhostModel } from './render/GhostModel';
@@ -196,6 +197,7 @@ const race = world
 const resetKey = new HoldKey();
 const raceEl = document.getElementById('race')!;
 const raceTimeEl = document.getElementById('race-time')!;
+const raceScoreEl = document.getElementById('race-score')!;
 const raceInfoEl = document.getElementById('race-info')!;
 const resultEl = document.getElementById('result')!;
 raceEl.hidden = !race;
@@ -215,7 +217,7 @@ let raceSplits: number[] = [];
 let ghostTime = 0;
 /** La run actual: pasos por checkpoint, puntos de trucos y fantasma grabado al llegar a la meta. */
 let runSplits: number[] = [];
-let runScore = 0;
+const runScore = new RunScore();
 let runGhost: Ghost | null = null;
 /** El editor de saltos ha cambiado el trail: hasta recargar, las runs no guardan récords. */
 let trailEdited = false;
@@ -258,7 +260,7 @@ function startRun(): void {
   race.respawnedAt(START_S);
   armGhost();
   runSplits = [];
-  runScore = 0;
+  runScore.reset();
   runGhost = null;
   recorder.start(poseFromBike(bike, bike.forward, bike.up, ghostPose));
 }
@@ -271,14 +273,14 @@ function showResult(): void {
   let warning: string | null = null;
   if (trailEdited) warning = 'Trail editado en F1: esta run no guarda récords';
   else {
-    submit = store!.submit({ time: r.time, splits: runSplits, score: runScore, ghost: runGhost });
+    submit = store!.submit({ time: r.time, splits: runSplits, score: runScore.total, ghost: runGhost });
     warning = submit.warning;
   }
   const v = buildResultView({
     time: r.time,
     medal: r.medal,
     targets: race!.config.targetTimes,
-    score: runScore,
+    score: runScore.total,
     prevBestTime: submit ? submit.prevBestTime : before.bestTime,
     prevBestScore: submit ? submit.prevBestScore : before.bestScore,
     newBestTime: submit?.newBestTime ?? false,
@@ -324,6 +326,10 @@ function handleRaceEvent(e: RaceEvent): void {
 function updateRaceHud(): void {
   if (!race) return;
   raceTimeEl.textContent = race.state === 'free' ? '' : formatTime(race.time);
+  // Puntos de trucos de la run, junto al cronómetro (desde que sales hasta la meta).
+  const showScore = race.state === 'running' || race.state === 'finished';
+  raceScoreEl.hidden = !showScore;
+  if (showScore) raceScoreEl.textContent = runScore.text;
   const n = race.checkpointCount;
   raceInfoEl.textContent =
     race.state === 'ready'
@@ -364,23 +370,33 @@ const pauseEl = document.getElementById('pause')!;
 const flashEl = document.getElementById('flash')!;
 const trickEl = document.getElementById('trick')!;
 
-/** Texto pequeño de trucos: en el aire, nombre y puntos del salto; al aterrizar, el resultado un momento. */
+/**
+ * Texto pequeño de trucos, abajo en el centro: en el aire, el truco o el combo y los puntos del
+ * salto; al aterrizar, los puntos cobrados (o perdidos) durante trickTextTime s.
+ */
 let trickResultTimer = 0;
+function showLine(line: HudLine): void {
+  trickEl.textContent = line.text;
+  trickEl.className = line.kind;
+  trickEl.hidden = false;
+}
 function showTrickResult(): void {
   const r = bike.tricks.lastResult;
-  if (!r || r.names.length === 0) return;
-  const names = r.names.map((n) => TRICK_LABEL[n]).join(' + ');
-  const how = r.zone === 'limpio' ? 'limpio' : r.zone === 'sucio' ? 'sucio, mitad' : 'caída, perdidos';
-  trickEl.textContent = `${names}  +${r.points}  (${how})`;
-  trickEl.hidden = false;
-  trickResultTimer = 1.5;
+  const line = r ? landingLine(r, trickParams) : null;
+  if (!line) return;
+  showLine(line);
+  trickResultTimer = trickParams.trickTextTime;
 }
 function updateTrickText(dt: number): void {
   if (!bike.grounded && !bike.crashed) {
-    const names = bike.tricks.names;
-    if (names.length > 0) {
-      trickEl.textContent = `${names.map((n) => TRICK_LABEL[n]).join(' + ')}  ${bike.tricks.jumpPoints}`;
-      trickEl.hidden = false;
+    // Trucos hechos en el salto: las poses mantenidas, y el 360 y el flip si la vuelta ya está completa.
+    const spins = completedSpins(bike.airSpin, params.landCleanYaw);
+    const flips = bike.airFlips;
+    const flip = flipName(flips);
+    const done: TrickName[] = [...bike.tricks.names, ...(spins > 0 ? (['spin'] as const) : []), ...(flip ? [flip] : [])];
+    const line = airLine(done, spins, bike.tricks.score(spins, flips), trickParams, flips);
+    if (line) {
+      showLine(line);
       trickResultTimer = 0;
       return;
     }
@@ -547,8 +563,9 @@ function frame(now: number): void {
             jump: input.consumePressed('jump'),
             tricks: {
               whip: (input.isDown('trickRight') ? 1 : 0) - (input.isDown('trickLeft') ? 1 : 0),
-              tabletop: input.isDown('trickUp'),
-              noHander: input.isDown('trickDown'),
+              tabletop: input.isDown('tabletop'),
+              noHander: input.isDown('noHander'),
+              flip: (input.isDown('flipFront') ? 1 : 0) - (input.isDown('flipBack') ? 1 : 0),
             },
           };
       bike.step(STEP, bi);
@@ -557,7 +574,7 @@ function frame(now: number): void {
       // Puntos de trucos de la run: cada aterrizaje en carrera suma lo que dio (0 si fue caída).
       if (bike.landings !== scoredLandings) {
         scoredLandings = bike.landings;
-        if (race?.state === 'running' && bike.tricks.lastResult) runScore += bike.tricks.lastResult.points;
+        if (race?.state === 'running' && bike.tricks.lastResult) runScore.add(bike.tricks.lastResult);
       }
       let events: RaceEvent[] = [];
       if (race && !bike.crashed) events = race.step(STEP, bike.x, bike.z);

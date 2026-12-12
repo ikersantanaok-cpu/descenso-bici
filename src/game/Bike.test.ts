@@ -434,13 +434,19 @@ describe('teclas mantenidas desde el suelo', () => {
     expect(bike.crashed).toBeNull();
   });
 
-  it('saltar en plena curva con D pulsada no gira la bici en el aire', () => {
-    const bike = jumpHolding({ steer: 1 });
+  it('saltar en plena curva con D pulsada y soltarla en los primeros 0,3 s apenas gira la bici', () => {
+    const bike = jumpHolding({ steer: 1 }, (_b, t) => ({ ...NO_INPUT, steer: t < 0.3 ? 1 : 0 }));
     expect(bike.crashed).toBeNull();
-    expect(Math.abs(bike.lastLanding!.yawError)).toBeLessThan(5);
+    expect(bike.lastLanding!.zone).toBe('limpio');
+    expect(Math.abs(bike.lastLanding!.yawError)).toBeLessThan(15);
   });
 
-  it('despegar en una cresta girando con A tampoco gira la bici', () => {
+  it('D mantenida desde el suelo todo el vuelo sí gira (desde airHeldYawDelay): es el 360', () => {
+    const bike = jumpHolding({ steer: 1 });
+    expect(Math.abs(bike.airSpin)).toBeGreaterThan(Math.PI);
+  });
+
+  it('despegar en una cresta girando un poco con A no tira la bici', () => {
     const bike = new Bike(field(table(TABLE_START, TABLE)));
     bike.reset(0, 0, 0, 11);
     const tr = simulate(bike, 3, () => ({ ...NO_INPUT, steer: -0.3 }));

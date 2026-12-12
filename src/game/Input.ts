@@ -8,8 +8,10 @@ export type Action =
   | 'crouch'
   | 'trickLeft'
   | 'trickRight'
-  | 'trickUp'
-  | 'trickDown'
+  | 'flipFront'
+  | 'flipBack'
+  | 'tabletop'
+  | 'noHander'
   | 'reset'
   | 'confirm'
   | 'pause';
@@ -24,8 +26,11 @@ const KEYMAP: Record<string, Action> = {
   ShiftRight: 'crouch',
   ArrowLeft: 'trickLeft',
   ArrowRight: 'trickRight',
-  ArrowUp: 'trickUp',
-  ArrowDown: 'trickDown',
+  // Flechas = rotaciones (whip, frontflip, backflip); Z / X = poses. C queda reservada (sin función).
+  ArrowUp: 'flipFront',
+  ArrowDown: 'flipBack',
+  KeyZ: 'tabletop',
+  KeyX: 'noHander',
   KeyR: 'reset',
   Enter: 'confirm',
   NumpadEnter: 'confirm',

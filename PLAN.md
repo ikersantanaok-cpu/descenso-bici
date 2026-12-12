@@ -107,7 +107,7 @@ Caerse tiene tres causas: aterrizar torcido, chocar a mucha velocidad contra un 
 
 ## Controles de teclado y tricks
 
-Solo hay teclado, así que cada tecla vale para dos cosas según estés en el suelo o en el aire. La mano izquierda maneja la bici (WASD y Shift) y la derecha hace los tricks (flechas).
+Solo hay teclado, así que cada tecla vale para dos cosas según estés en el suelo o en el aire. La mano izquierda maneja la bici (WASD y Shift) y hace las poses (Z y X); la derecha hace las rotaciones (flechas). C queda reservada para las poses nuevas del H12.
 
 | Tecla | En el suelo | En el aire |
 |---|---|---|
@@ -117,8 +117,11 @@ Solo hay teclado, así que cada tecla vale para dos cosas según estés en el su
 | Espacio | Saltar, al pulsar | Nada |
 | Shift | Agacharse. En la bajada de un roller, pump | Nada |
 | Flecha izquierda / derecha | Nada | Whip (la bici se tumba hacia un lado) |
-| Flecha arriba | Nada | Tabletop |
-| Flecha abajo | Nada | No-hander (soltar el manillar) |
+| Flecha arriba | Nada | Frontflip, mantenida |
+| Flecha abajo | Nada | Backflip, mantenida |
+| Z | Nada | Tabletop |
+| X | Nada | No-hander (soltar el manillar) |
+| C | Nada (reservada) | Nada (reservada para el H12) |
 | R | Reinicio instantáneo | Reinicio instantáneo |
 | Esc | Pausa | Pausa |
 
@@ -139,6 +142,8 @@ Reglas de tricks:
 | Tabletop | 150 | Medio |
 | No-hander | 120 | Bajo |
 | Giro 360° | 300 | Alto, necesita mucho aire |
+| Backflip | 300 | Alto, solo con Espacio |
+| Frontflip | 350 | Alto, solo con Espacio |
 
 Cuando juegues, ajusta estos números. Son un punto de partida, no un diseño final.
 
@@ -421,10 +426,19 @@ Publicación:
 - H4: hecho y validado por Iker, fusionado en `main`. Trail 1 Flow, dificultad fácil; tiempos de medalla 70 / 78 / 88 s, aún provisionales.
 - Pulido visual (piezas 4, 5 y 6: luz y color, sensación de velocidad, relieve): hecho, fusionado en `main` y publicado. Al fusionarlo el despliegue falló en `npm test` porque el runner de GitHub es más lento al generar el Flow con relieve: se subió el tiempo máximo de los tests (30 s) y el test de "rejilla en menos de 3 s" admite 15 s cuando corre en CI.
 - H5 (fantasma y récords): hecho y validado por Iker, fusionado en `main` y publicado. Pieza A: fantasma (`src/game/Ghost.ts`) y récords en localStorage (`src/save/Storage.ts`); pieza B: fantasma en pantalla, diferencia en checkpoints, pantalla de resultados con récords y grupo Fantasma y sección Récords en F1.
-- H6: solo los trucos básicos adelantados (whip, tabletop, no-hander, con choque si aterrizas con whip o tabletop pulsado). Los puntos de cada run ya se suman y su récord ya se guarda (H5).
-- H7 a H11: sin empezar.
+- H6 (trucos y puntos): hecho y validado por Iker, fusionado en `main` y publicado (3 piezas y la corrección tras la primera prueba).
+  - Pieza A, puntuación del plan: hecha. Puntos base por truco (whip 100, tabletop 150, no-hander 120, 360 300), tiempo mínimo de aire por truco, multiplicador por tiempo de aire y combos (×1,5 con 2, ×2 con 3), cobrados al aterrizar (limpio todo, sucio × trickDirtyFactor, caída pierde el salto). Sustituye a los puntos por segundo mantenido.
+  - Pieza B, giro 360°: hecha. Con A/D en el aire, a los dos lados, combinable con los otros trucos. Necesita ~1,28 s de aire: en el Flow solo sale saltando con Espacio (1,72-1,80 s de aire); sin Espacio (1,0-1,1 s) no da tiempo. `airYawRate` no se ha tocado.
+  - Pieza C, HUD y resultados: hecha. Abajo en el centro, en el aire, el truco o el combo ("Whip + Tabletop x1,5") y los puntos del salto; al aterrizar, los puntos cobrados en verde, a medias en amarillo (sucio) o perdidos en rojo (caída) durante `trickTextTime` s. Total de la run bajo el cronómetro ("1.250 pts"). Resultados y récord de puntos usan el total nuevo.
+- Corrección del H6, tras la primera prueba de Iker:
+  - Pieza A, el 360 no puntuaba: hecha. A/D pulsada al despegar ya no se bloquea hasta soltarla; empieza a girar tras `airHeldYawDelay` (0,15 s). W/S siguen bloqueadas.
+  - Pieza B0, reasignación de controles: hecha. Tabletop en Z, no-hander en X, C reservada; ↑ / ↓ quedan para los flips (pieza B). Ayuda en pantalla actualizada.
+  - Pieza B, frontflip y backflip: hecha. Solo salen saltando con Espacio. Parámetros en F1 (flipRate, flipLevelOff, flipLevelRate, flipAssistAngle, backflipBase, frontflipBase, flipMinAir).
+  - Pieza C, hitos nuevos: hecha. Añadidos Flow v2 (antes del H7), H12 (personaje y bici) y Futuro; controles reasignables en el H9.
+  - Pieza D, referencias: hecha. `REFERENCIAS.md` con notas de texto (bici de descenso, postura del piloto y poses, diseño de flow trails) para el Flow v2 y el H12; las imágenes se miraron en `referencias/tmp/` (fuera de git) y se borraron.
+- Flow v2, H7 a H12: sin empezar.
 
-Siguiente paso: H6, trucos completos. Giro 360° con A/D en el aire (cuenta al completar una vuelta y aterrizar con el rumbo a menos de 35°; media vuelta es caída), combos (dos trucos distintos en el mismo salto x1,5, tres x2) y multiplicadores por altura y tiempo en el aire, y puntos en el HUD (combo del salto en el aire y total de la run). Sin empezar.
+Siguiente paso: el Flow v2 (rediseño del Flow, ver su hito; va antes del H7), en una rama propia. Sin empezar.
 
 ## Hitos como checklist
 
@@ -530,18 +544,42 @@ Decisión sobre los récords (H5, pieza A): `src/save/Storage.ts`, una clave por
 
 Decisión sobre la carrera contra el fantasma (H5, pieza B): al salir de la línea se toma como rival el récord guardado (fantasma y pasos por checkpoint); si en esa run lo bates, el nuevo fantasma es el rival desde la siguiente. El fantasma (`src/render/GhostModel.ts`) es la bici y el piloto en pose de reposo fusionados en una sola malla azul clara semitransparente (1 draw call, sin sombra; no lleva la inclinación ni los trucos). En la salida espera en la línea; en carrera va al tiempo del cronómetro (interpolado como la bici); tras tu meta sigue hasta la suya y desaparece; en práctica no sale. Tras un teletransporte parpadea `ghostBlinkTime` s. En cada checkpoint, bajo el cronómetro, la diferencia con el paso del récord por ese checkpoint en centésimas (`-0,32 s` en verde, `+0,40 s` en rojo) durante `splitShowTime` s. Pantalla de resultados (textos en `src/game/RunResult.ts`, con tests): tiempo, "Nuevo récord", diferencia con el fantasma, medalla, puntos de trucos de la run (cada aterrizaje en carrera suma lo que dio el salto), "Nuevo récord" de puntos, récords actuales, tiempos de medalla y avisos (primera run, almacenamiento). Si el editor de saltos cambia el trail, hasta recargar las runs no guardan récords (se avisa). F1: grupo Fantasma (`showGhost`, `ghostOpacity`, `ghostBlinkTime`, `splitShowTime`) y sección Récords con el récord actual y botones "Mostrar / ocultar fantasma" y "Borrar récords de este trail".
 
-### H6. Tricks y puntos — trucos básicos (whip, tabletop, no-hander) adelantados; faltan 360, puntuación final e integración con récords
+### H6. Tricks y puntos ✅ hecho (validado por Iker)
 
-Adelantado al cerrar el H2 (versión mínima; actualizado: aterrizar con whip o tabletop pulsado a medio hacer o más es caída, `trickCrashFraction`): las flechas solo actúan en el aire. ← / → whip (la bici gira y se tumba hasta 40° y 65°), ↑ tabletop (se tumba 80°), ↓ no-hander (el piloto levanta los brazos). Es solo visual: no cambia la velocidad ni la trayectoria. Cada truco puntúa por el tiempo que se mantiene (puntos por segundo, mínimo 0,15 s), y al aterrizar se suman enteros (limpio), a la mitad (sucio) o se pierden (caída). Un texto pequeño muestra el truco y los puntos del salto. Parámetros en la sección "Trucos" del panel F1 (`trickParams`). Sin combos, sin multiplicadores por altura y sin récord de puntos todavía.
+Adelantado al cerrar el H2 (versión mínima; actualizado: aterrizar con whip o tabletop pulsado a medio hacer o más es caída, `trickCrashFraction`): las flechas solo actúan en el aire. ← / → whip (la bici gira y se tumba hasta 40° y 65°), ↑ tabletop (se tumba 80°), ↓ no-hander (el piloto levanta los brazos). Es solo visual: no cambia la velocidad ni la trayectoria. Cada truco puntúa por el tiempo que se mantiene (puntos por segundo, mínimo 0,15 s), y al aterrizar se suman enteros (limpio), a la mitad (sucio) o se pierden (caída). Un texto pequeño muestra el truco y los puntos del salto. Parámetros en la sección "Trucos" del panel F1 (`trickParams`). Sin combos, sin multiplicadores por altura y sin récord de puntos todavía. (La puntuación por segundo se sustituyó en el H6 por la del plan: ver "Decisión sobre los puntos".)
 
 Decisión sobre el whip (antes del H4): se probó un whip con la trasera girando alrededor de la rueda delantera hasta 90°, inclinación al lado contrario y giro de manillar, y se veía peor: con el piloto montado rígido sobre la bici, todo el conjunto salía despedido de lado y a 90° la bici se veía cruzada. Se deshizo (git revert) y se queda el whip anterior: bici y piloto giran juntos sobre la cadera, `whipYaw` 40° y `whipRoll` 65°, en `trickInTime`. Se añade solo un tope duro: el whip nunca pasa de whipYaw y whipRoll por mucho que se mantenga la flecha, y ninguno de los dos pasa de 90° aunque se suban en el panel, así que no puede dar la vuelta. El 360 solo se hace con A/D.
 
-- [ ] Whip, tabletop, no-hander y giro 360°
-- [ ] Regla de limpieza al aterrizar
-- [ ] Combos y multiplicadores
-- [ ] Puntos en el HUD y récord de puntos por trail
+- [x] Whip, tabletop, no-hander y giro 360° (pieza B)
+- [x] Regla de limpieza al aterrizar (pieza A)
+- [x] Combos y multiplicadores (pieza A)
+- [x] Puntos en el HUD y récord de puntos por trail (pieza C; el récord ya existía desde el H5)
 
-Listo cuando: hacer un trick en un table de Flow es divertido y arriesgado.
+Listo cuando: hacer un trick en un table de Flow es divertido y arriesgado. Cumplido: validado por Iker tras la corrección (360 con A/D mantenida, flips, Z/X para las poses).
+
+Decisión sobre los puntos (H6, pieza A): `src/game/Tricks.ts`, `scoreJump`. Los puntos ya no van por segundo mantenido (whipPoints, tabletopPoints y noHanderPoints desaparecen). Un truco de flechas está "hecho" si se mantiene al menos `trickMinHold` (0,15 s) y cuenta si además el salto dura al menos su tiempo mínimo de aire (`whipMinAir` 0,4 s, `tabletopMinAir` 0,5 s, `noHanderMinAir` 0,4 s, `spinMinAir` 0). Puntos del salto = suma de bases (`whipBase` 100, `tabletopBase` 150, `noHanderBase` 120, `spinBase` 300 por vuelta) × multiplicador de aire × combo. El multiplicador de aire es 1 hasta `airBonusStart` (0,6 s) y sube `airBonusRate` (0,75) por segundo con tope `airBonusMax` (2): un table del Flow sin Espacio (~1,08 s) da ×1,36 y con Espacio (~1,75 s) ×1,86. Se usa solo el tiempo de aire porque ya crece con la altura. Combo por trucos distintos: `combo2` ×1,5 y `combo3` ×2 (3 o más); repetir el mismo truco no es combo. Se cobra al aterrizar: limpio todo, sucio × `trickDirtyFactor` (0,5), caída 0 (lo cobrado en saltos anteriores no se toca). La parte visual, los topes y la caída con el whip o el tabletop pulsado no cambian.
+
+Decisión sobre el giro 360° (H6, pieza B): `completedSpins` y `landedSpins` en `src/game/Tricks.ts`. Se usa el giro acumulado que la Bike ya llevaba (`airSpin`, con A/D y con el auto-enderezado del rumbo); la única línea nueva en `Bike.ts` le pasa a los trucos las vueltas al cobrar el salto, sin cambiar la física. Una vuelta está completa desde 360° − `landCleanYaw` (325°) y cuenta solo si se aterriza con el rumbo a menos de `landCleanYaw` (35°) de la dirección de avance; dos vueltas desde 685° (`spinBase` por vuelta). Media vuelta es caída por rumbo (`landCrashYaw`) y una vuelta corta (rumbo de 35° a 110°) es sucio sin 360. Tiempo de aire necesario con `airYawRate` 5 rad/s y rampa de 0,25 s: pulsando nada más despegar, en 1 s se giran ~250°; lo mínimo para un 360 limpio son ~1,28 s de aire, soltando la tecla hacia 290-305° (el giro sigue unos 30° más al frenarse y el auto-enderezado del rumbo remata). En los saltos del Flow, simulados a su designSpeed: sin Espacio 1,00-1,10 s de aire, no da tiempo; con Espacio 1,72-1,80 s, sí, y se puede empezar a girar hasta 0,45-0,50 s después de despegar. Así que el 360 es posible en los 6 saltos del Flow saltando con Espacio, y no hace falta ningún parámetro nuevo. Para que el 360 saliera sin Espacio (1,0-1,1 s) habría que subir `airYawRate` a 6,25-6,5 rad/s, y aun así pulsando justo al despegar; no se ha hecho.
+
+Decisión sobre el HUD de trucos (H6, pieza C): textos en `src/game/trickHud.ts` (con tests) y `RunScore` para el total de la run, que es lo que usan la pantalla de resultados y el récord de puntos del H5. El texto de trucos se movió de debajo del centro a abajo del todo, encima de la ayuda, para no tapar el camino; en el aire muestra los trucos hechos con el combo que llevan y los puntos que se cobrarían ahora (los que aún no llegan a su tiempo mínimo de aire salen con su nombre pero sin sumar todavía).
+
+Corrección del 360 (H6, corrección pieza A): Iker hacía 360 y no puntuaban. Causa: la regla del H2 "teclas pulsadas al despegar no actúan hasta soltarlas" también bloqueaba A/D, así que saltando con A o D ya pulsada el giro se quedaba en 0° todo el vuelo (medido: 1,6 s de aire, 0° girados); soltando y volviendo a pulsar se perdían décimas y la rampa de 0,25 s no dejaba completar la vuelta. El auto-enderezado del rumbo no peleaba (solo actúa sin A/D y con menos de 45° de error) y el conteo (vuelta desde 325°, aterrizaje con rumbo a menos de 35°) era correcto. Arreglo: W/S siguen bloqueadas hasta soltarlas; A/D pulsada al despegar empieza a girar tras `airHeldYawDelay` (0,15 s, F1). Con A mantenida desde antes del labio y Espacio, el 360 sale limpio en todos los saltos del Flow. Riesgo: salir de una curva con A/D aún pulsada ahora gira la bici en el aire. Medido en un salto de ~1 s: soltando hasta 0,35 s tras despegar quedan como mucho 17° y el auto-enderezado lo deja limpio; a 0,4 s son ~80° (sucio), y desde ~0,6 s, caída. Lo mitigan los 0,15 s de espera, la zona limpia de 35° más el auto-enderezado hasta 45°, el sucio hasta 110° y que los saltos van en recta (el validador exige radio de más de 80 m del labio al aterrizaje). Si molesta, subir `airHeldYawDelay`.
+
+Reasignación de controles de trucos (H6, corrección pieza B0): flechas = rotaciones, Z / X = poses. ← / → siguen siendo el whip; ↑ y ↓ pasan a frontflip y backflip (pieza B); el tabletop pasa de ↑ a Z y el no-hander de ↓ a X, con los mismos topes, puntos y reglas de aterrizaje (caída si se tocan suelo con el tabletop pulsado a medio hacer o más). C queda reservada, sin función (el juego ni la captura). Z, X y C no hacen nada en el suelo y no tocan A/D en el aire. W/S siguen siendo el cabeceo normal y mantienen la regla de "pulsadas al despegar, no cuentan hasta soltarlas". Se usa `event.code`, así que van por posición física en cualquier distribución.
+
+Decisión sobre los flips (H6, corrección pieza B): ↑ mantenida = frontflip (morro abajo) y ↓ = backflip (morro arriba), a `flipRate` (4,5 rad/s, solo durante el flip; W/S siguen a `airPitchRate` y no cuentan). Con más de `flipLevelOff` (30°) dados con ↑/↓ hay flip en curso y el auto-nivelado normal se apaga; al soltar, la bici se endereza hacia el aterrizaje a `flipLevelRate` (6/s, como mucho a flipRate), solo si le faltan menos de `flipAssistAngle` (60°): media vuelta no se arregla sola y es caída. La vuelta se mide contra la pendiente de aterrizaje (un labio que sube y un aterrizaje que baja hacen el backflip más corto que el frontflip) y cuenta desde 360° − `landCleanPitch` (330°) aterrizando con el cabeceo dentro del limpio, y solo si se han dado al menos 180° con la tecla en ese sentido. Un solo flip por salto; combina con whip, tabletop, no-hander y 360. Puntos: `backflipBase` 300 y `frontflipBase` 350 por vuelta, `flipMinAir` 0,8 s. Aire necesario (medido): en llano 1,30 s; en los 6 saltos del Flow con Espacio (1,72-1,80 s) salen los dos (soltando el backflip entre 275 y 390° y el frontflip desde 325°); sin Espacio (1,00-1,10 s) ninguno: haría falta flipRate 5,25 para el backflip y 6,75 para el frontflip.
+
+### Flow v2. Rediseño del Flow (pendiente, sin empezar; va antes del H7)
+
+Iker encuentra el Flow actual muy recto, básico y aburrido. Se rehace el JSON con la misma dificultad (fácil).
+
+- [ ] Más curvas y más desnivel
+- [ ] Más variedad de bermas (radios, peraltes, curvas enlazadas) y de saltos (tamaños, tipos, secuencias)
+- [ ] Más cosas por segundo: menos rectas vacías entre obstáculos
+- [ ] Misma dificultad que ahora: el validador pasa a la velocidad de diseño y todo se puede rodar limpio sin Espacio
+- [ ] Al cambiar el JSON los récords guardados se descartan solos por el hash (H5); con el trail nuevo se fijan los tiempos de medalla definitivos
+
+Listo cuando: Iker lo rueda y no lo encuentra recto ni aburrido, y quiere repetirlo.
 
 ### H7. Trail 2: Jumps
 - [ ] Tramos de madera, double, gap y berma de madera
@@ -561,6 +599,7 @@ Listo cuando: es claramente más difícil que el 2 y siempre se puede ver una l�
 - [ ] Menú principal y selección de trail
 - [ ] Pantalla de personalizar colores con vista giratoria
 - [ ] Pausa y controles
+- [ ] Controles reasignables
 
 Listo cuando: alguien que no sabe nada del juego puede empezar sin preguntarte.
 
@@ -578,6 +617,21 @@ Listo cuando: con los ojos cerrados se nota si vas rápido o te has caído.
 - [ ] Versión final publicada con enlace
 
 Listo cuando: tus amigos lo juegan sin que tengas que estar delante.
+
+### H12. Personaje y bici (pendiente, sin empezar)
+- [ ] Modelo de bici de downhill reconocible: horquilla de doble corona, amortiguador trasero, ruedas grandes con neumáticos gordos
+- [ ] Pedaleo y piernas animados
+- [ ] Suspensión visual (la horquilla y el amortiguador se comprimen al aterrizar y en los baches)
+- [ ] Manos que siguen el manillar al girar
+- [ ] Caída con físicas (ragdoll)
+- [ ] Poses nuevas en la tecla C (reservada desde la corrección del H6)
+
+Listo cuando: la bici se reconoce como una de descenso a simple vista y el piloto se mueve con ella.
+
+### Futuro (sin hito asignado)
+- [ ] Rodeo y trucos avanzados
+- [ ] Controles reasignables: van en el H9
+- Nota: el 360° y los flips solo salen saltando con Espacio (sin Espacio no hay aire suficiente en el Flow). Tenerlo en cuenta al diseñar los saltos del Flow v2 y del H7.
 
 ## Riesgos, pruebas y cosas por decidir
 

@@ -1,7 +1,7 @@
 import { groundNormal, profileAlong, type HeightField, type Vec3 } from '../world/Ground';
 import { landingZone, type LandingAxis, type LandingZone } from './Landing';
 import { params as defaultParams, trickParams as defaultTrickParams, type BikeParams, type TrickParams } from './params';
-import { NO_TRICKS, Tricks, type TrickInput } from './Tricks';
+import { NO_TRICKS, Tricks, completedFlips, landedFlips, landedSpins, type TrickInput } from './Tricks';
 
 /** Lo que la bici necesita del teclado en un paso de física. */
 export interface BikeInput {
@@ -15,7 +15,7 @@ export interface BikeInput {
   crouch: boolean;
   /** Espacio pulsado en este paso (flanco, no mantenido). */
   jump: boolean;
-  /** Flechas: whip, tabletop y no-hander. Solo actúan en el aire y no cambian la física. */
+  /** Trucos: ← / → whip, Z tabletop, X no-hander. Solo actúan en el aire y no cambian la física. */
   tricks?: TrickInput;
 }
 
@@ -137,6 +137,16 @@ export class Bike {
   /** Radianes girados sobre el eje vertical en el salto actual (para el 360 del H6). */
   airSpin = 0;
   /**
+   * Cabeceo dado con ↑ / ↓ en el salto actual, más lo que la bici se endereza sola con el flip en
+   * curso (rad, + = morro arriba = backflip). W/S no suman aquí.
+   */
+  airFlip = 0;
+  /**
+   * Cabeceo de la bici menos la pendiente donde va a caer (rad, sin envolver): con una vuelta de
+   * flip limpia vale ±360°. Lo usa el HUD para saber si el flip ya está completo.
+   */
+  flipProgress = 0;
+  /**
    * Tras un aterrizaje sucio: rumbo del cuerpo menos rumbo de avance (rad). Vuelve a 0 en
    * landRealignTime mientras la velocidad lateral se amortigua (derrape corto).
    */
@@ -159,12 +169,14 @@ export class Bike {
   private takeoffNormal: Vec3 = { x: 0, y: 1, z: 0 };
   private takeoffRoll = 0;
   /**
-   * Teclas que ya estaban pulsadas al despegar: no actúan en el aire hasta que se sueltan.
-   * Así, venir con W o girando con A/D no te pone de morro ni te hace girar sin querer.
+   * W/S que ya estaban pulsadas al despegar: no actúan en el aire hasta que se sueltan (venir con W
+   * no te pone de morro). A/D pulsada al despegar sí actúa, pero tras airHeldYawDelay s: así un
+   * toque de dirección al salir de una curva apenas gira la bici, y mantenerla sirve para el 360.
    */
   private lockForward = false;
   private lockBack = false;
   private lockSteer = 0;
+  private lockSteerTimer = 0;
   /** Derrape tras un sucio: tiempo que queda, duración total, pérdida total y rapidez del giro. */
   private recoverTimer = 0;
   private recoverTime = 0;
@@ -192,6 +204,11 @@ export class Bike {
     return Math.hypot(this.vx, this.vz) > 0.5 ? Math.atan2(this.vx, this.vz) : this.bodyYaw;
   }
 
+  /** Vueltas de flip ya completas en el aire (+ backflip, − frontflip), para el HUD. */
+  get airFlips(): number {
+    return this.grounded ? 0 : completedFlips(this.flipProgress, this.airFlip, this.p.landCleanPitch);
+  }
+
   reset(x: number, z: number, yaw: number, speed = 0): void {
     this.x = x;
     this.z = z;
@@ -204,6 +221,7 @@ export class Bike {
     this.timeToLand = null;
     this.lockForward = this.lockBack = false;
     this.lockSteer = 0;
+    this.lockSteerTimer = 0;
     this.grounded = true;
     this.airTime = 0;
     this.crouching = false;
@@ -213,6 +231,7 @@ export class Bike {
     this.bodyPitch = 0;
     this.bodyRoll = this.takeoffRoll = 0;
     this.airSpin = 0;
+    this.airFlip = this.flipProgress = 0;
     this.slideYaw = 0;
     this.recoverTimer = this.recoverTime = this.recoverLoss = this.slideRate = 0;
     this.tricks.reset();
@@ -353,6 +372,7 @@ export class Bike {
     this.lockForward = input.forward;
     this.lockBack = input.back;
     this.lockSteer = Math.sign(input.steer);
+    this.lockSteerTimer = this.lockSteer !== 0 ? p.airHeldYawDelay : 0;
     this.airYawVel = 0;
     this.timeToLand = null;
     this.vx = dx * this.speed * cos;
@@ -370,6 +390,7 @@ export class Bike {
     this.pumping = false;
     this.airTime = 0;
     this.airSpin = 0;
+    this.airFlip = this.flipProgress = 0;
     this.bodyYaw = this.yaw;
     this.bodyPitch = Math.atan(slope);
     // Sale inclinada como el suelo (en una berma, tumbada hacia dentro).
@@ -406,10 +427,15 @@ export class Bike {
       }
     }
 
-    // Las teclas mantenidas desde el suelo no cuentan hasta soltarlas.
+    // W/S mantenidas desde el suelo no cuentan hasta soltarlas. A/D mantenida desde el suelo cuenta
+    // tras airHeldYawDelay (soltarla o cambiar de lado la desbloquea al momento).
     if (!input.forward) this.lockForward = false;
     if (!input.back) this.lockBack = false;
     if (Math.sign(input.steer) !== this.lockSteer) this.lockSteer = 0;
+    if (this.lockSteer !== 0) {
+      this.lockSteerTimer -= dt;
+      if (this.lockSteerTimer <= 1e-9) this.lockSteer = 0;
+    }
     const forward = input.forward && !this.lockForward;
     const back = input.back && !this.lockBack;
     const steerIn = this.lockSteer !== 0 ? 0 : clamp(input.steer, -1, 1);
@@ -429,22 +455,41 @@ export class Bike {
     const landing = this.predictLanding();
     this.timeToLand = landing ? landing.t : null;
 
-    // Cuerpo de la bici: W/S cabeceo, A/D giro. No cambian la trayectoria.
+    // Cuerpo de la bici: ↑ / ↓ flip, W/S cabeceo, A/D giro. No cambian la trayectoria.
+    // Hacia dónde se coloca sola para aterrizar: al principio del vuelo sigue la trayectoria y,
+    // según se acerca al suelo, pasa a la pendiente del punto donde va a tocar. (Alinearla solo con
+    // la velocidad la dejaba de morro: al caer, la trayectoria apunta mucho más abajo que el suelo.)
+    const velPitch = Math.atan2(this.vy, Math.hypot(this.vx, this.vz));
+    let target = velPitch;
+    if (landing) {
+      const w = this.airTime / Math.max(1e-3, this.airTime + landing.t);
+      target = velPitch + wrapAngle(landing.pitch - velPitch) * w;
+    }
+    const flipIn = Math.sign(input.tricks?.flip ?? 0);
+    const flipping = Math.abs(this.airFlip) > p.flipLevelOff * DEG;
     const pitchInput = (forward ? 1 : 0) - (back ? 1 : 0);
-    if (pitchInput !== 0) {
+    if (flipIn !== 0) {
+      // Flip: ↑ morro abajo (frontflip), ↓ morro arriba (backflip), a flipRate. Sin auto-nivelado.
+      const d = -flipIn * p.flipRate * p.airControl * dt;
+      this.bodyPitch += d;
+      this.airFlip += d;
+    } else if (pitchInput !== 0) {
       this.bodyPitch -= pitchInput * p.airPitchRate * p.airControl * dt;
-    } else {
-      // Sin W/S la bici se coloca sola para aterrizar: al principio del vuelo sigue la trayectoria
-      // y, según se acerca al suelo, pasa a la pendiente del punto donde va a tocar. (Alinearla solo
-      // con la velocidad la dejaba de morro: al caer, la trayectoria apunta mucho más abajo que el suelo.)
-      const velPitch = Math.atan2(this.vy, Math.hypot(this.vx, this.vz));
-      let target = velPitch;
-      if (landing) {
-        const w = this.airTime / Math.max(1e-3, this.airTime + landing.t);
-        target = velPitch + wrapAngle(landing.pitch - velPitch) * w;
+    } else if (flipping) {
+      // Flip en curso y ↑ / ↓ suelta: el auto-nivelado normal sigue apagado y la bici se endereza
+      // hacia el aterrizaje a flipLevelRate (como mucho a flipRate), solo si le falta menos de
+      // flipAssistAngle. Media vuelta no se arregla sola.
+      const err = wrapAngle(target - this.bodyPitch);
+      if (Math.abs(err) < p.flipAssistAngle * DEG) {
+        const max = p.flipRate * p.airControl * dt;
+        const fix = clamp(err * (1 - Math.exp(-p.flipLevelRate * dt)), -max, max);
+        this.bodyPitch += fix;
+        this.airFlip += fix;
       }
+    } else {
       this.bodyPitch += wrapAngle(target - this.bodyPitch) * (1 - Math.exp(-p.airAutoLevel * dt));
     }
+    this.flipProgress = this.bodyPitch - (landing ? landing.pitch : velPitch);
     // Inclinación lateral: pasa de la del despegue a la del suelo donde va a caer, igual que el
     // cabeceo. Así aterrizar en una berma peraltada no es sucio solo por el peralte.
     if (landing) {
@@ -550,7 +595,14 @@ export class Bike {
       crash = 'truco';
       res = { zone: 'caida', severity: 1, axis: res.axis, speedLoss: 0 };
     }
-    this.tricks.land(res.zone);
+    // Se cobra el salto; el giro 360 cuenta si se completó la vuelta y el rumbo queda dentro del
+    // limpio, y el flip si se completó la vuelta de cabeceo y el cabeceo queda dentro del limpio.
+    this.flipProgress = this.bodyPitch - groundAttitude(n, this.bodyYaw).pitch;
+    this.tricks.land(
+      res.zone,
+      landedSpins(this.airSpin, yawError / DEG, p.landCleanYaw),
+      landedFlips(this.flipProgress, pitchError / DEG, this.airFlip, p.landCleanPitch),
+    );
 
     this.lastAirTime = this.airTime;
     this.lastLanding = {
