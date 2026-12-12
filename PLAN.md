@@ -434,8 +434,9 @@ Publicación:
   - Pieza A, el 360 no puntuaba: hecha. A/D pulsada al despegar ya no se bloquea hasta soltarla; empieza a girar tras `airHeldYawDelay` (0,15 s). W/S siguen bloqueadas.
   - Pieza B0, reasignación de controles: hecha. Tabletop en Z, no-hander en X, C reservada; ↑ / ↓ quedan para los flips (pieza B). Ayuda en pantalla actualizada.
   - Pieza B, frontflip y backflip: hecha. Solo salen saltando con Espacio. Parámetros en F1 (flipRate, flipLevelOff, flipLevelRate, flipAssistAngle, backflipBase, frontflipBase, flipMinAir).
-  - Piezas C (hitos nuevos en PLAN.md) y D (REFERENCIAS.md): pendientes.
-- H7 a H11: sin empezar.
+  - Pieza C, hitos nuevos: hecha. Añadidos Flow v2 (antes del H7), H12 (personaje y bici) y Futuro; controles reasignables en el H9.
+  - Pieza D, referencias (REFERENCIAS.md): pendiente.
+- Flow v2, H7 a H12: sin empezar.
 
 Siguiente paso: que Iker pruebe el H6 en la rama `h6-tricks` (trucos y combos en los tables del Flow, un 360 saltando con Espacio, aterrizajes limpio, sucio y caída, total bajo el cronómetro y en los resultados) y ajuste en F1 el grupo Trucos. Con su visto bueno, fusionar en `main` y seguir con el H7.
 
@@ -568,6 +569,18 @@ Reasignación de controles de trucos (H6, corrección pieza B0): flechas = rotac
 
 Decisión sobre los flips (H6, corrección pieza B): ↑ mantenida = frontflip (morro abajo) y ↓ = backflip (morro arriba), a `flipRate` (4,5 rad/s, solo durante el flip; W/S siguen a `airPitchRate` y no cuentan). Con más de `flipLevelOff` (30°) dados con ↑/↓ hay flip en curso y el auto-nivelado normal se apaga; al soltar, la bici se endereza hacia el aterrizaje a `flipLevelRate` (6/s, como mucho a flipRate), solo si le faltan menos de `flipAssistAngle` (60°): media vuelta no se arregla sola y es caída. La vuelta se mide contra la pendiente de aterrizaje (un labio que sube y un aterrizaje que baja hacen el backflip más corto que el frontflip) y cuenta desde 360° − `landCleanPitch` (330°) aterrizando con el cabeceo dentro del limpio, y solo si se han dado al menos 180° con la tecla en ese sentido. Un solo flip por salto; combina con whip, tabletop, no-hander y 360. Puntos: `backflipBase` 300 y `frontflipBase` 350 por vuelta, `flipMinAir` 0,8 s. Aire necesario (medido): en llano 1,30 s; en los 6 saltos del Flow con Espacio (1,72-1,80 s) salen los dos (soltando el backflip entre 275 y 390° y el frontflip desde 325°); sin Espacio (1,00-1,10 s) ninguno: haría falta flipRate 5,25 para el backflip y 6,75 para el frontflip.
 
+### Flow v2. Rediseño del Flow (pendiente, sin empezar; va antes del H7)
+
+Iker encuentra el Flow actual muy recto, básico y aburrido. Se rehace el JSON con la misma dificultad (fácil).
+
+- [ ] Más curvas y más desnivel
+- [ ] Más variedad de bermas (radios, peraltes, curvas enlazadas) y de saltos (tamaños, tipos, secuencias)
+- [ ] Más cosas por segundo: menos rectas vacías entre obstáculos
+- [ ] Misma dificultad que ahora: el validador pasa a la velocidad de diseño y todo se puede rodar limpio sin Espacio
+- [ ] Al cambiar el JSON los récords guardados se descartan solos por el hash (H5); con el trail nuevo se fijan los tiempos de medalla definitivos
+
+Listo cuando: Iker lo rueda y no lo encuentra recto ni aburrido, y quiere repetirlo.
+
 ### H7. Trail 2: Jumps
 - [ ] Tramos de madera, double, gap y berma de madera
 - [ ] Líneas fáciles junto a los saltos grandes
@@ -586,6 +599,7 @@ Listo cuando: es claramente más difícil que el 2 y siempre se puede ver una l�
 - [ ] Menú principal y selección de trail
 - [ ] Pantalla de personalizar colores con vista giratoria
 - [ ] Pausa y controles
+- [ ] Controles reasignables
 
 Listo cuando: alguien que no sabe nada del juego puede empezar sin preguntarte.
 
@@ -603,6 +617,21 @@ Listo cuando: con los ojos cerrados se nota si vas rápido o te has caído.
 - [ ] Versión final publicada con enlace
 
 Listo cuando: tus amigos lo juegan sin que tengas que estar delante.
+
+### H12. Personaje y bici (pendiente, sin empezar)
+- [ ] Modelo de bici de downhill reconocible: horquilla de doble corona, amortiguador trasero, ruedas grandes con neumáticos gordos
+- [ ] Pedaleo y piernas animados
+- [ ] Suspensión visual (la horquilla y el amortiguador se comprimen al aterrizar y en los baches)
+- [ ] Manos que siguen el manillar al girar
+- [ ] Caída con físicas (ragdoll)
+- [ ] Poses nuevas en la tecla C (reservada desde la corrección del H6)
+
+Listo cuando: la bici se reconoce como una de descenso a simple vista y el piloto se mueve con ella.
+
+### Futuro (sin hito asignado)
+- [ ] Rodeo y trucos avanzados
+- [ ] Controles reasignables: van en el H9
+- Nota: el 360° y los flips solo salen saltando con Espacio (sin Espacio no hay aire suficiente en el Flow). Tenerlo en cuenta al diseñar los saltos del Flow v2 y del H7.
 
 ## Riesgos, pruebas y cosas por decidir
 
